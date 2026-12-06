@@ -164,7 +164,7 @@ export const senseiDetails: Record<string, Sensei> = {
   role: "Senior Karate Instructor",
   experience: "13+ Years",
   whatsapp: "94702688945", // Add correct number
-  image: "https://cdn-icons-png.flaticon.com/512/1077/1077114.png",
+  image: "/coaches/sensei-rashmi.jpg",
   bio: "Sensei Rashmi Sadunimali Kulathunga is a highly accomplished karate athlete and Senior Instructor of the Japan Karate Seishinwakai Association. Since starting her karate journey in 2012, she has demonstrated exceptional dedication, discipline, and leadership in both national and international karate arenas.",
   fullStory: [
       "Rashmi Sadunimali Kulathunga is a highly dedicated and accomplished karate athlete and senior instructor of the Japan Karate Seishinwakai Association. Since beginning her karate journey in 2012, she has demonstrated exceptional commitment, discipline, and determination, earning recognition as one of the outstanding female karate practitioners in Sri Lanka.",
@@ -206,7 +206,7 @@ export const senseiDetails: Record<string, Sensei> = {
   role: "Senior Karate Instructor",
   experience: "23+ Years",
   whatsapp: "94703985449", // Add correct number
-  image: "https://cdn-icons-png.flaticon.com/512/1077/1077114.png",
+  image: "/coaches/sensei-shashini.jpg",
   bio: "Sensei Shashini Kaushalya Kulathunga is a highly skilled karate athlete and Senior Instructor of the Japan Karate Seishinwakai Association. She began her karate journey in 2002 under the Japan Karate Association and has built an outstanding career through dedication, discipline, and continuous achievement at national and international levels.",
   fullStory: [
       "Shashini Kaushalya Kulathunga is a highly dedicated and accomplished karate athlete and Senior Instructor of the Japan Karate Seishinwakai Association. She began her karate journey in 2002 under the Japan Karate Association and, through years of dedication, discipline, and perseverance, has established herself as one of the outstanding female karate practitioners in Sri Lanka.",
@@ -311,7 +311,7 @@ export const senseiDetails: Record<string, Sensei> = {
     role: "Junior Instructor",
     experience: "7+ Years",
     whatsapp: "94743544108", // නිවැරදි අංකය ඇතුළත් කරන්න
-    image: "https://cdn-icons-png.flaticon.com/512/1077/1077114.png",
+    image: "/coaches/sensei-sandula.jpg",
     bio: "Over 7 years of experience in Shotokan Karate. Instructor at Seishinwakai Dojo Piliyandala.",
     qualifications: [
       "Instructor at Seishinwakai Dojo Piliyandala"
