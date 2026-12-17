@@ -1,5 +1,5 @@
-import Image from "next/image";
 import { FaTrophy, FaMedal, FaGlobeAmericas, FaUsers } from "react-icons/fa";
+import SiteImage from "./SiteImage";
 
 export default function HomeAchievements() {
   const stats = [
@@ -62,14 +62,12 @@ export default function HomeAchievements() {
           <div className="lg:w-1/2 relative group">
             <div className="absolute -inset-4 bg-dojo-green/20 rounded-[3rem] rotate-3 group-hover:rotate-0 transition-transform duration-700"></div>
             <div className="relative rounded-[2.5rem] overflow-hidden border-8 border-dojo-green shadow-2xl">
-              <Image 
-                src="/winners.jpg" 
-                alt="Medal Ceremony" 
-                className="w-auto h-auto aspect-auto object-cover transition-all duration-700"
-                width={1200}
-                height={500}
-                priority
-                style={{ height: '500px' }} // This satisfies the Next.js requirement for explicit styling
+              <SiteImage
+                slot="winnersImage"
+                fallback="/winners.jpg"
+                alt="Medal Ceremony"
+                className="w-full object-cover transition-all duration-700"
+                style={{ height: "500px" }}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-dojo-black via-transparent to-transparent opacity-60"></div>
               <div className="absolute bottom-8 left-8">

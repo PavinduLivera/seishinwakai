@@ -34,6 +34,25 @@ h1, h2, h3, h4 {
   letter-spacing: -0.02em;
 }
 
+/* Modern SaaS Admin Shell Overrides */
+.admin-modern h1,
+.admin-modern h2,
+.admin-modern h3,
+.admin-modern h4 {
+  text-transform: none;
+  letter-spacing: -0.025em;
+}
+
+.dojo-stripes {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    rgba(5, 156, 64, 0.72) 0px,
+    rgba(5, 156, 64, 0.72) 6px,
+    rgba(5, 156, 64, 0.14) 6px,
+    rgba(5, 156, 64, 0.14) 13px
+  );
+}
+
 /* Custom Scrollbar for Dojo Style */
 ::-webkit-scrollbar {
   width: 8px;
@@ -57,4 +76,22 @@ h1, h2, h3, h4 {
 
 html {
   scroll-behavior: smooth;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body {
+    width: 210mm;
+    height: 297mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
 }

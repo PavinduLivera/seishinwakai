@@ -1,578 +1,992 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
-import { FaCheck, FaTimes, FaClock, FaLock, FaSignOutAlt, FaEye } from "react-icons/fa";
-import { IoMdRefresh, IoMdClose } from "react-icons/io";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
+import {
+  FaUsers,
+  FaUserCheck,
+  FaShoppingBag,
+  FaCalendarAlt,
+  FaPlus,
+  FaBuilding,
+  FaUserTie,
+  FaFileExcel,
+  FaQrcode,
+  FaPaperPlane,
+  FaChartPie,
+  FaChartBar,
+  FaExternalLinkAlt,
+  FaListUl,
+  FaGlobe,
+  FaEyeSlash,
+} from "react-icons/fa";
+import {
+  DemoAdminUser,
+  getApprovalRequests,
+  getDemoAdminUser,
+  getDojos,
+  getInstructors,
+  getPlayers,
+  getGradingEvents,
+  getGradingResults,
+  getOrders,
+  isChiefInstructor,
+  togglePublishGrading,
+} from "@/lib/adminStore";
+import {
+  ApprovalRequest,
+  BELT_RANKS,
+  DojoBranch,
+  InstructorAccount,
+  Player,
+  GradingEvent,
+  GradingResult,
+  StoreOrder,
+  getBeltBadgeStyle,
+} from "@/lib/types";
+import {
+  ResolvedStoreBuyer,
+  resolveStoreBuyerIdentity,
+} from "@/lib/qrIdentity";
+import QrScannerModal from "@/app/components/QrScannerModal";
 
-export default function AdminDashboard() {
-  // Authentication States
-  const [user, setUser] = useState<any>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loginError, setLoginError] = useState("");
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
+interface DonutSegment {
+  label: string;
+  count: number;
+  color: string;
+}
 
-  // Orders States
-  const [orders, setOrders] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [filterStatus, setFilterStatus] = useState("all");
-  const [filterBranch, setFilterBranch] = useState("all");
+export default function AdminOverviewPage() {
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<DemoAdminUser | null>(null);
+  const [dojos, setDojos] = useState<DojoBranch[]>([]);
+  const [instructors, setInstructors] = useState<InstructorAccount[]>([]);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
+  const [gradings, setGradings] = useState<GradingEvent[]>([]);
+  const [results, setResults] = useState<GradingResult[]>([]);
+  const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [tableDojoFilter, setTableDojoFilter] = useState<string>("all");
+  const [quickQuery, setQuickQuery] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannedBuyer, setScannedBuyer] = useState<ResolvedStoreBuyer | null>(
+    null
+  );
 
-  // Selected Order for Modal View
-  const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const isChief = isChiefInstructor(currentUser);
 
-  // 1. User දැනටමත් ලොග් වෙලා ඉන්නවාදැයි පරීක්ෂා කිරීම
+  // Mouse-tracking 3D spring values for the Glowing Countdown Orb
+  const hubCardRef = useRef<HTMLDivElement | null>(null);
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  const springX = useSpring(mouseX, { stiffness: 170, damping: 20, mass: 0.6 });
+  const springY = useSpring(mouseY, { stiffness: 170, damping: 20, mass: 0.6 });
+
+  const orbX = useTransform(springX, [-1, 1], [-16, 16]);
+  const orbY = useTransform(springY, [-1, 1], [-14, 14]);
+  const orbRotateY = useTransform(springX, [-1, 1], [-18, 18]);
+  const orbRotateX = useTransform(springY, [-1, 1], [18, -18]);
+  const auraX = useTransform(springX, [-1, 1], [-26, 26]);
+  const auraY = useTransform(springY, [-1, 1], [-22, 22]);
+  const glareX = useTransform(springX, [-1, 1], [-22, 22]);
+  const glareY = useTransform(springY, [-1, 1], [-22, 22]);
+
+  const handleHubMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = hubCardRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    mouseX.set(Math.max(-1, Math.min(1, nx)));
+    mouseY.set(Math.max(-1, Math.min(1, ny)));
+  };
+
+  const handleHubMouseLeave = () => {
+    mouseX.set(0);
+    mouseY.set(0);
+  };
+
   useEffect(() => {
-    const checkUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        setUser(session.user);
-        fetchOrders();
-      }
-      setAuthLoading(false);
-    };
+    const user = getDemoAdminUser();
+    const chief = isChiefInstructor(user);
+    const branch = user?.dojo_name;
 
-    checkUser();
+    setCurrentUser(user);
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchOrders();
-      }
-    });
+    const allDojos = getDojos();
+    const allPlayers = getPlayers();
+    const allApprovals = getApprovalRequests();
+    const allResults = getGradingResults();
+    const allOrders = getOrders();
 
-    return () => subscription.unsubscribe();
+    setDojos(
+      chief || !branch ? allDojos : allDojos.filter((d) => d.name === branch)
+    );
+    setInstructors(getInstructors());
+    setPlayers(
+      chief || !branch
+        ? allPlayers
+        : allPlayers.filter((p) => p.dojo_name === branch)
+    );
+    setApprovals(
+      chief || !branch
+        ? allApprovals
+        : allApprovals.filter((a) => a.dojo_name === branch)
+    );
+    setGradings(getGradingEvents());
+    setResults(
+      chief || !branch
+        ? allResults
+        : allResults.filter((r) => r.dojo_name === branch)
+    );
+    setOrders(
+      chief || !branch
+        ? allOrders
+        : allOrders.filter(
+            (o) =>
+              o.dojo_branch === branch ||
+              (user?.instructor_id && o.instructor_id === user.instructor_id)
+          )
+    );
   }, []);
 
-  // 2. Login Function එක
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError("");
-    setIsLoggingIn(true);
+  const activePlayers = players.filter((p) => p.status === "active").length;
+  const pendingApprovals = approvals.filter((a) => a.status === "pending").length;
+  const pendingOrders = orders.filter((o) => o.status === "pending").length;
 
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+  // Belt Distribution Donut Groups (Seishinwakai Brand Palette)
+  const beltSegments: DonutSegment[] = useMemo(() => {
+    const beginner = players.filter((p) =>
+      ["10th Kyu - White", "9th Kyu - Yellow", "8th Kyu - Yellow", "7th Kyu - Orange"].includes(
+        p.current_belt
+      )
+    ).length;
+    const intermediate = players.filter((p) =>
+      ["6th Kyu - Green", "5th Kyu - Blue", "4th Kyu - Purple"].includes(
+        p.current_belt
+      )
+    ).length;
+    const brown = players.filter((p) =>
+      ["3rd Kyu - Brown", "2nd Kyu - Brown", "1st Kyu - Brown"].includes(
+        p.current_belt
+      )
+    ).length;
+    const black = players.filter((p) => p.current_belt.includes("Black")).length;
 
-      if (error) throw error;
-      setUser(data.user);
-    } catch (error: any) {
-      console.error("Login failed:", error.message);
-      setLoginError("Invalid email or password. Please try again.");
-    } finally {
-      setIsLoggingIn(false);
+    return [
+      { label: "Junior Kyu", count: beginner, color: "#059c40" },
+      { label: "Senior Kyu", count: intermediate, color: "#121212" },
+      { label: "Brown Belts", count: brown, color: "#d22b2b" },
+      { label: "Black Belts", count: black, color: "#7dd3a0" },
+    ].filter((seg) => seg.count > 0);
+  }, [players]);
+
+  // SVG Donut Geometry
+  const donutRadius = 56;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  const totalDonutCount = beltSegments.reduce((s, seg) => s + seg.count, 0) || 1;
+  const donutArcs = useMemo(() => {
+    let offsetAcc = 0;
+    return beltSegments.map((seg) => {
+      const length = (seg.count / totalDonutCount) * donutCircumference;
+      const arc = {
+        ...seg,
+        dashArray: `${Math.max(length - 4, 2)} ${donutCircumference}`,
+        dashOffset: -offsetAcc,
+      };
+      offsetAcc += length;
+      return arc;
+    });
+  }, [beltSegments, totalDonutCount, donutCircumference]);
+
+  // Dojo Branch Stats for Striped Analysis Card
+  const dojoStats = useMemo(() => {
+    const list = dojos.slice(0, 3).map((d) => ({
+      id: d.id,
+      shortName: d.name.split("-")[0].trim(),
+      fullName: d.name,
+      count: players.filter((p) => p.dojo_id === d.id).length,
+    }));
+    const maxCount = Math.max(...list.map((d) => d.count), 1);
+    return list.map((d) => ({
+      ...d,
+      heightPct: Math.max(30, Math.round((d.count / maxCount) * 100)),
+    }));
+  }, [dojos, players]);
+
+  // Next Upcoming Grading Event & Live Countdown
+  const featuredGrading = useMemo(() => {
+    if (gradings.length === 0) return null;
+    const todayIso = new Date().toISOString().split("T")[0];
+    const upcoming = [...gradings]
+      .filter((g) => g.grading_date >= todayIso)
+      .sort((a, b) => a.grading_date.localeCompare(b.grading_date));
+    if (upcoming.length > 0) return upcoming[0];
+    return [...gradings].sort((a, b) =>
+      b.grading_date.localeCompare(a.grading_date)
+    )[0];
+  }, [gradings]);
+
+  const countdownInfo = useMemo(() => {
+    if (!featuredGrading) {
+      return { value: "—", label: "No Exam", isPast: false };
     }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const examDate = new Date(`${featuredGrading.grading_date}T00:00:00`);
+    const diffDays = Math.round(
+      (examDate.getTime() - today.getTime()) / 86400000
+    );
+    if (diffDays === 0) return { value: "TODAY", label: "Exam Day", isPast: false };
+    if (diffDays === 1) return { value: "1", label: "Day Left", isPast: false };
+    if (diffDays > 1)
+      return { value: String(diffDays), label: "Days Left", isPast: false };
+    return {
+      value: `${Math.abs(diffDays)}d`,
+      label: "Ago",
+      isPast: true,
+    };
+  }, [featuredGrading]);
+
+  const featuredCandidateCount = useMemo(() => {
+    if (!featuredGrading) return 0;
+    return results.filter((r) => r.grading_event_id === featuredGrading.id)
+      .length;
+  }, [featuredGrading, results]);
+
+  const handleQuickTogglePublish = () => {
+    if (!featuredGrading || !isChief) return;
+    setGradings(togglePublishGrading(featuredGrading.id));
   };
 
-  // 3. Logout Function එක
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setUser(null);
-    setOrders([]);
-    setSelectedOrder(null);
-  };
-
-  // 4. Supabase එකෙන් Orders Fetch කිරීම
-  const fetchOrders = async () => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      setOrders(data || []);
-    } catch (error) {
-      console.error("Error fetching orders:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // 5. Order Status Update කිරීම
-  const updateStatus = async (orderId: string, newStatus: string) => {
-    try {
-      const { error } = await supabase
-        .from("orders")
-        .update({ status: newStatus })
-        .eq("id", orderId);
-
-      if (error) throw error;
-
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === orderId ? { ...order, status: newStatus } : order
-        )
+  const handleDashboardQrScan = (decodedText: string) => {
+    setScannerOpen(false);
+    const { buyer } = resolveStoreBuyerIdentity(
+      decodedText,
+      players,
+      instructors
+    );
+    if (buyer) {
+      setScannedBuyer(buyer);
+      setQuickQuery(
+        buyer.type === "player"
+          ? buyer.player.reg_no
+          : buyer.instructor.instructor_code
       );
-
-      // Modal එක open වෙලා තියෙන වෙලාවක status එක වෙනස් කරොත්, modal එක ඇතුලෙත් ඒක update කරන්න
-      if (selectedOrder && selectedOrder.id === orderId) {
-        setSelectedOrder((prev: any) => ({ ...prev, status: newStatus }));
-      }
-    } catch (error) {
-      console.error("Error updating status:", error);
-      alert("Failed to update status!");
+    } else {
+      setQuickQuery(decodedText);
+      setScannedBuyer(null);
     }
   };
 
-  // Filters Apply කිරීම
-  const filteredOrders = orders.filter((order) => {
-    const matchesStatus = filterStatus === "all" || order.status === filterStatus;
-    const matchesBranch = filterBranch === "all" || order.dojo_branch === filterBranch;
-    return matchesStatus && matchesBranch;
-  });
-
-  const uniqueBranches = Array.from(new Set(orders.map((o) => o.dojo_branch)));
-
-  // Loading Screen
-  if (authLoading) {
+  // Quick Hub Search Match
+  const quickMatch = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return null;
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center font-bold text-gray-500">
-        Checking Authentication...
-      </div>
+      players.find(
+        (p) =>
+          p.reg_no.toLowerCase().includes(q) ||
+          p.full_name.toLowerCase().includes(q)
+      ) ?? null
     );
-  }
+  }, [quickQuery, players]);
 
-  // --- LOGIN SCREEN ---
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-gray-100 p-6 sm:p-8">
-          <div className="text-center mb-6 sm:mb-8">
-            <div className="bg-red-50 text-red-600 h-14 w-14 flex items-center justify-center rounded-full mx-auto mb-4 border border-red-100">
-              <FaLock className="text-xl" />
-            </div>
-            <h1 className="text-2xl font-black text-zinc-950 uppercase tracking-tight italic">
-              Admin <span className="text-red-600">Portal</span>
-            </h1>
-            <p className="text-xs text-gray-400 font-bold uppercase tracking-wider mt-1.5">
-              Authorized Personnel Only
-            </p>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-5">
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Email Address</label>
-              <input
-                required
-                type="email"
-                placeholder="sensei@example.com"
-                className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-zinc-900 focus:bg-white transition-all text-sm font-medium"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Password</label>
-              <input
-                required
-                type="password"
-                placeholder="••••••••"
-                className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-zinc-900 focus:bg-white transition-all text-sm font-medium"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-
-            {loginError && (
-              <p className="text-red-600 text-xs font-bold text-center bg-red-50 py-2.5 rounded-lg border border-red-100">
-                {loginError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full bg-zinc-900 hover:bg-black text-white font-black text-sm uppercase tracking-widest py-4 rounded-xl transition-colors shadow-lg disabled:opacity-60"
-            >
-              {isLoggingIn ? "Authenticating..." : "Login to Dashboard"}
-            </button>
-          </form>
-        </div>
-      </div>
+  // Filtered Table Students
+  const tablePlayers = useMemo(() => {
+    return players.filter(
+      (p) => tableDojoFilter === "all" || p.dojo_name === tableDojoFilter
     );
-  }
+  }, [players, tableDojoFilter]);
 
-  // --- ADMIN DASHBOARD ---
+  const getLatestGradingForPlayer = (playerId: string) => {
+    return results.find((r) => r.player_id === playerId) ?? null;
+  };
+
+  const getBeltStepCount = (belt: string): number => {
+    const idx = BELT_RANKS.indexOf(belt as (typeof BELT_RANKS)[number]);
+    if (idx === -1) return 1;
+    return Math.min(10, Math.max(1, idx + 1));
+  };
+
+  const formattedDate = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date());
+
   return (
-    <div className="min-h-screen bg-gray-100 p-3 sm:p-6 pt-20 sm:pt-24">
-      <div className="max-w-7xl mx-auto">
-        
-        {/* Dashboard Header */}
-        <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4 mb-6 bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-gray-100">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-zinc-950 uppercase tracking-tight italic">
-              Dojo Admin <span className="text-red-600">Dashboard</span>
-            </h1>
-            <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
-              Logged in as: <span className="font-bold text-zinc-950">{user.email}</span>
+    <div className="space-y-6">
+      {/* Page Title & Action Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-zinc-950 tracking-tight">
+            {isChief ? "Dojo Control Board" : `${currentUser?.dojo_name || "Branch"} Overview`}
+          </h1>
+          {!isChief && currentUser && (
+            <p className="text-xs text-zinc-500 mt-0.5">
+              Signed in as {currentUser.name} ({currentUser.instructor_code}) • View-only branch dashboard
             </p>
-          </div>
-          
-          <div className="flex items-center gap-2 sm:gap-3 w-full md:w-auto">
-            <button
-              onClick={fetchOrders}
-              className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 px-4 py-2.5 rounded-xl text-sm font-bold transition-colors"
-            >
-              <IoMdRefresh className={`text-lg ${loading ? "animate-spin" : ""}`} /> Refresh
-            </button>
-            <button
-              onClick={handleLogout}
-              className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-red-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-red-700 transition-colors"
-            >
-              <FaSignOutAlt /> Logout
-            </button>
-          </div>
+          )}
         </div>
 
-        {/* Filters Panel */}
-        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:gap-4 mb-6 bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-          <div className="w-full sm:w-auto">
-            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Status Filter</label>
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full p-2 border border-gray-200 rounded-lg text-sm bg-gray-50 font-semibold outline-none focus:border-zinc-900"
-            >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="completed">Completed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center gap-2 bg-white border border-gray-200/80 shadow-xs px-4 py-2.5 rounded-full text-xs font-semibold text-zinc-700">
+            <FaCalendarAlt className="text-dojo-green" />
+            <span>{formattedDate}</span>
           </div>
 
-          <div className="w-full sm:w-auto">
-            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Branch Filter</label>
-            <select
-              value={filterBranch}
-              onChange={(e) => setFilterBranch(e.target.value)}
-              className="w-full p-2 border border-gray-200 rounded-lg text-sm bg-gray-50 font-semibold outline-none focus:border-zinc-900"
+          {isChief ? (
+            <Link
+              href="/admin/players"
+              className="inline-flex items-center gap-1.5 bg-[#101311] hover:bg-black text-white px-4 py-2.5 rounded-full text-xs font-semibold transition-all shadow-sm"
             >
-              <option value="all">All Dojos</option>
-              {uniqueBranches.map((b) => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-          </div>
+              <FaPlus className="text-[10px] text-dojo-green" /> Add Player
+            </Link>
+          ) : (
+            <Link
+              href="/admin/order-gear"
+              className="inline-flex items-center gap-1.5 bg-dojo-green hover:bg-[#048436] text-white px-4 py-2.5 rounded-full text-xs font-semibold transition-all shadow-sm"
+            >
+              <FaShoppingBag className="text-[10px]" /> Order Gear (Instructor Price)
+            </Link>
+          )}
         </div>
+      </div>
 
-        {/* Orders List & Table Area */}
-        {loading ? (
-          <div className="text-center py-20 text-gray-500 font-bold">Loading orders...</div>
-        ) : filteredOrders.length === 0 ? (
-          <div className="bg-white text-center py-20 rounded-2xl border border-gray-100 text-gray-400 font-medium">
-            No orders found matching the criteria.
-          </div>
-        ) : (
-          <>
-            {/* 🖥️ DESKTOP VIEW */}
-            <div className="hidden md:block bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-gray-50 text-xs font-bold text-gray-500 uppercase tracking-wider border-b border-gray-100">
-                      <th className="p-4">Date & Player</th>
-                      <th className="p-4">Dojo & Sensei</th>
-                      <th className="p-4">Items Ordered</th>
-                      <th className="p-4">Total</th>
-                      <th className="p-4">Status</th>
-                      <th className="p-4 text-center">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 text-sm font-medium text-gray-700">
-                    {filteredOrders.map((order) => (
-                      <tr 
-                        key={order.id} 
-                        className="hover:bg-gray-50/70 transition-colors cursor-pointer"
-                        onClick={() => setSelectedOrder(order)}
-                      >
-                        {/* Player Info */}
-                        <td className="p-4">
-                          <div className="font-bold text-gray-900 hover:underline">{order.player_name}</div>
-                          <div className="text-xs text-gray-500 mt-0.5">{order.contact_number}</div>
-                          <div className="text-[10px] text-gray-400 mt-1">
-                            {new Date(order.created_at).toLocaleString("en-US", { timeZone: "Asia/Colombo" })}
-                          </div>
-                        </td>
-
-                        {/* Dojo Info */}
-                        <td className="p-4">
-                          <div className="text-gray-900">{order.dojo_branch}</div>
-                          <div className="text-xs text-gray-500 mt-0.5">Sensei: {order.sensei_name}</div>
-                        </td>
-
-                        {/* Items Ordered */}
-                        <td className="p-4">
-                          <div className="space-y-1 max-w-xs">
-                            {Array.isArray(order.items) &&
-                              order.items.slice(0, 2).map((item: any, i: number) => (
-                                <div key={i} className="text-xs bg-gray-100 px-2 py-1 rounded text-zinc-800 flex justify-between">
-                                  <span className="truncate max-w-[150px]">
-                                    {item.name} {item.size !== "N/A" ? `(${item.size})` : ""}
-                                  </span>
-                                  <span className="font-bold">x{item.qty}</span>
-                                </div>
-                              ))}
-                            {order.items.length > 2 && (
-                              <div className="text-[10px] text-gray-400 font-bold pl-2">
-                                + {order.items.length - 2} more items
-                              </div>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Total Amount */}
-                        <td className="p-4 font-bold text-gray-900">
-                          Rs. {Number(order.total_amount).toLocaleString()}
-                        </td>
-
-                        {/* Status Badge - FIXED THE BUG HERE */}
-                        <td className="p-4">
-                          <span
-                            className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full ${
-                              order.status === "completed"
-                                ? "bg-green-100 text-green-700"
-                                : order.status === "cancelled"
-                                ? "bg-red-100 text-red-700"
-                                : "bg-amber-100 text-amber-700"
-                            }`}
-                          >
-                            {order.status}
-                          </span>
-                        </td>
-
-                        {/* Actions */}
-                        <td className="p-4" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              onClick={() => setSelectedOrder(order)}
-                              title="View Details"
-                              className="p-2 bg-gray-100 text-gray-600 hover:bg-zinc-950 hover:text-white rounded-lg transition-all"
-                            >
-                              <FaEye className="text-xs" />
-                            </button>
-                            {order.status !== "completed" && (
-                              <button
-                                onClick={() => updateStatus(order.id, "completed")}
-                                title="Mark as Completed"
-                                className="p-2 bg-green-50 text-green-600 hover:bg-green-600 hover:text-white rounded-lg transition-all"
-                              >
-                                <FaCheck className="text-xs" />
-                              </button>
-                            )}
-                            {order.status !== "cancelled" && (
-                              <button
-                                onClick={() => updateStatus(order.id, "cancelled")}
-                                title="Mark as Cancelled"
-                                className="p-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white rounded-lg transition-all"
-                              >
-                                <FaTimes className="text-xs" />
-                              </button>
-                            )}
-                            {order.status !== "pending" && (
-                              <button
-                                onClick={() => updateStatus(order.id, "pending")}
-                                title="Reset to Pending"
-                                className="p-2 bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white rounded-lg transition-all"
-                              >
-                                <FaClock className="text-xs" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+      {/* Main Bento Grid: Left 8 Cols + Right 4 Cols Tall Dark Hub */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+        {/* LEFT COLUMN (8 Cols) */}
+        <div className="xl:col-span-8 flex flex-col gap-5">
+          {/* 1. Dark Glowing Hero Metrics Card */}
+          <div
+            className="bg-[#0c0f0d] text-white rounded-[28px] p-6 sm:p-7 border border-zinc-800/80 shadow-xl relative overflow-hidden"
+            style={{
+              backgroundImage:
+                "radial-gradient(ellipse 75% 55% at 50% 112%, rgba(5, 156, 64, 0.52) 0%, rgba(5, 156, 64, 0.14) 45%, transparent 72%)",
+            }}
+          >
+            <div className="relative z-10 space-y-6">
+              <div>
+                <h2 className="text-lg sm:text-xl font-semibold text-white">
+                  Seishinwakai Performance
+                </h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Live overview across {dojos.length} dojo branches, {instructors.length} instructors, grading results, and store orders.
+                </p>
               </div>
-            </div>
 
-            {/* 📱 MOBILE VIEW */}
-            <div className="grid grid-cols-1 gap-4 md:hidden">
-              {filteredOrders.map((order) => (
-                <div 
-                  key={order.id} 
-                  onClick={() => setSelectedOrder(order)}
-                  className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4 cursor-pointer active:scale-[0.99] transition-transform"
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                {/* Inner Stat 1: Active Members */}
+                <Link
+                  href="/admin/players"
+                  className="bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-2xl p-4 transition-all group"
                 >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h3 className="font-bold text-gray-900 text-base">{order.player_name}</h3>
-                      <p className="text-xs text-gray-500 mt-0.5">{order.contact_number}</p>
-                    </div>
-                    <span
-                      className={`text-[9px] font-black uppercase tracking-wider px-2 py-1 rounded-full ${
-                        order.status === "completed"
-                          ? "bg-green-100 text-green-700"
-                          : order.status === "cancelled"
-                          ? "bg-red-100 text-red-700"
-                          : "bg-amber-100 text-amber-700"
-                      }`}
-                    >
-                      {order.status}
+                  <div className="flex items-center gap-2 text-xs text-zinc-300 font-medium">
+                    <span className="h-7 w-7 rounded-lg bg-white/10 flex items-center justify-center text-dojo-green">
+                      <FaUsers className="text-xs" />
+                    </span>
+                    <span>Active Members</span>
+                  </div>
+                  <div className="mt-4 flex items-baseline gap-2">
+                    <span className="text-3xl font-semibold tracking-tight text-white">
+                      {activePlayers}
+                    </span>
+                    <span className="text-xs text-emerald-400 font-medium">
+                      / {players.length} total
                     </span>
                   </div>
+                </Link>
 
-                  <div className="bg-gray-50 p-3 rounded-xl space-y-1">
-                    <p className="text-xs text-gray-600">Dojo: <span className="font-bold text-zinc-950">{order.dojo_branch}</span></p>
-                    <p className="text-xs text-gray-600">Sensei: <span className="font-bold text-zinc-950">{order.sensei_name}</span></p>
-                    <p className="text-xs text-gray-600">Items: <span className="font-bold text-zinc-950">{order.items.length} items</span></p>
-                  </div>
-
-                  <div className="flex justify-between items-center pt-2 border-t border-gray-100">
-                    <div>
-                      <p className="text-[10px] text-gray-400 font-bold uppercase">Total Amount</p>
-                      <p className="text-base font-black text-zinc-950">Rs. {Number(order.total_amount).toLocaleString()}</p>
+                {/* Inner Stat 2: Approval Requests */}
+                {isChief ? (
+                  <Link
+                    href="/admin/approvals"
+                    className="bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-2xl p-4 transition-all group"
+                  >
+                    <div className="flex items-center gap-2 text-xs text-zinc-300 font-medium">
+                      <span className="h-7 w-7 rounded-lg bg-white/10 flex items-center justify-center text-amber-400">
+                        <FaUserCheck className="text-xs" />
+                      </span>
+                      <span>Approval Requests</span>
                     </div>
-                    
-                    <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => setSelectedOrder(order)}
-                        className="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg text-xs font-bold flex items-center gap-1"
-                      >
-                        <FaEye /> View
-                      </button>
-                      
-                      {order.status !== "completed" && (
-                        <button
-                          onClick={() => updateStatus(order.id, "completed")}
-                          className="p-2 bg-green-50 text-green-600 rounded-lg"
-                        >
-                          <FaCheck className="text-xs" />
-                        </button>
-                      )}
+                    <div className="mt-4 flex items-baseline gap-2">
+                      <span className="text-3xl font-semibold tracking-tight text-white">
+                        {pendingApprovals}
+                      </span>
+                      <span className="text-xs text-amber-400 font-medium">
+                        pending review
+                      </span>
+                    </div>
+                  </Link>
+                ) : (
+                  <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-4">
+                    <div className="flex items-center gap-2 text-xs text-zinc-300 font-medium">
+                      <span className="h-7 w-7 rounded-lg bg-white/10 flex items-center justify-center text-amber-400">
+                        <FaUserCheck className="text-xs" />
+                      </span>
+                      <span>Approval Requests</span>
+                    </div>
+                    <div className="mt-4 flex items-baseline gap-2">
+                      <span className="text-3xl font-semibold tracking-tight text-white">
+                        {pendingApprovals}
+                      </span>
+                      <span className="text-xs text-amber-400 font-medium">
+                        for your branch
+                      </span>
                     </div>
                   </div>
-                </div>
-              ))}
+                )}
+
+                {/* Inner Stat 3: Pending Orders */}
+                <Link
+                  href="/admin/orders"
+                  className="bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-2xl p-4 transition-all group"
+                >
+                  <div className="flex items-center gap-2 text-xs text-zinc-300 font-medium">
+                    <span className="h-7 w-7 rounded-lg bg-white/10 flex items-center justify-center text-dojo-red">
+                      <FaShoppingBag className="text-xs" />
+                    </span>
+                    <span>Pending Orders</span>
+                  </div>
+                  <div className="mt-4 flex items-baseline gap-2">
+                    <span className="text-3xl font-semibold tracking-tight text-white">
+                      {pendingOrders}
+                    </span>
+                    <span className="text-xs text-red-400 font-medium">
+                      of {orders.length} orders
+                    </span>
+                  </div>
+                </Link>
+              </div>
             </div>
-          </>
-        )}
-      </div>
+          </div>
 
-      {/* ========================================== */}
-      {/* 🔍 ORDER DETAILS MODAL (FULL DETAILS POPUP) */}
-      {/* ========================================== */}
-      {selectedOrder && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden transform transition-all flex flex-col max-h-[90vh]">
-            
-            {/* Modal Header */}
-            <div className="bg-zinc-950 text-white p-5 flex justify-between items-center">
-              <div>
-                <h2 className="text-lg font-black uppercase tracking-tight italic">Order <span className="text-red-500">Details</span></h2>
-                <p className="text-[10px] text-gray-400 mt-0.5">ID: {selectedOrder.id}</p>
-              </div>
-              <button 
-                onClick={() => setSelectedOrder(null)}
-                className="p-2 hover:bg-white/10 rounded-full text-white transition-colors"
-              >
-                <IoMdClose className="text-xl" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-6 overflow-y-auto flex-1 text-sm font-medium">
-              
-              {/* Status Section */}
-              <div className="flex justify-between items-center bg-gray-50 p-4 rounded-xl border border-gray-100">
-                <div>
-                  <span className="text-[10px] text-gray-400 font-bold uppercase block mb-1">Current Status</span>
-                  <span className={`text-xs font-black uppercase tracking-wider px-3 py-1.5 rounded-full ${
-                    selectedOrder.status === "completed"
-                      ? "bg-green-100 text-green-700"
-                      : selectedOrder.status === "cancelled"
-                      ? "bg-red-100 text-red-700"
-                      : "bg-amber-100 text-amber-700"
-                  }`}>
-                    {selectedOrder.status}
+          {/* 2. Middle 2-Col Analytics Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 flex-1">
+            {/* Belt Distribution Donut Card */}
+            <div className="bg-white rounded-[28px] p-5 sm:p-6 border border-gray-200/60 shadow-xs flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-8 w-8 rounded-full bg-[#e3f7ea] text-dojo-green flex items-center justify-center text-xs">
+                    <FaChartPie />
                   </span>
+                  <h3 className="text-sm font-semibold text-zinc-900">
+                    Belt Distribution
+                  </h3>
                 </div>
-                <div>
-                  <span className="text-[10px] text-gray-400 font-bold uppercase block text-right mb-1">Date & Time</span>
-                  <span className="text-xs text-zinc-800 font-bold">
-                    {new Date(selectedOrder.created_at).toLocaleString("en-US", { timeZone: "Asia/Colombo" })}
-                  </span>
-                </div>
+                <Link
+                  href="/admin/players"
+                  className="text-[11px] font-semibold text-zinc-500 bg-[#f4f6f8] hover:bg-gray-200/70 px-3 py-1 rounded-full transition-colors"
+                >
+                  All Ranks
+                </Link>
               </div>
 
-              {/* Player & Dojo Details */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <h4 className="text-[10px] text-gray-400 font-bold uppercase mb-1">🥋 Player Details</h4>
-                  <p className="font-bold text-gray-900">{selectedOrder.player_name}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{selectedOrder.contact_number}</p>
-                </div>
-                <div>
-                  <h4 className="text-[10px] text-gray-400 font-bold uppercase mb-1">🏢 Dojo Details</h4>
-                  <p className="font-bold text-gray-900">{selectedOrder.dojo_branch}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">Sensei: {selectedOrder.sensei_name}</p>
-                </div>
-              </div>
-
-              {/* Items Summary */}
-              <div>
-                <h4 className="text-[10px] text-gray-400 font-bold uppercase mb-2">🛒 Ordered Items</h4>
-                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                  {Array.isArray(selectedOrder.items) &&
-                    selectedOrder.items.map((item: any, i: number) => (
-                      <div key={i} className="flex justify-between items-center bg-gray-50 p-3 rounded-lg border border-gray-150">
-                        <div>
-                          <p className="font-bold text-gray-900 text-xs sm:text-sm">{item.name}</p>
-                          <p className="text-xs text-gray-500 mt-0.5">Size: <span className="font-bold text-zinc-950">{item.size}</span></p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-xs font-bold text-gray-900">x{item.qty}</p>
-                          <p className="text-xs text-gray-500">Rs. {Number(item.price).toLocaleString()}</p>
-                        </div>
-                      </div>
+              <div className="flex items-center justify-between gap-4 my-2">
+                {/* Pure SVG Donut */}
+                <div className="relative h-36 w-36 shrink-0">
+                  <svg viewBox="0 0 144 144" className="h-full w-full -rotate-90">
+                    <circle
+                      cx="72"
+                      cy="72"
+                      r={donutRadius}
+                      fill="none"
+                      stroke="#f1f5f3"
+                      strokeWidth="15"
+                    />
+                    {donutArcs.map((arc) => (
+                      <circle
+                        key={arc.label}
+                        cx="72"
+                        cy="72"
+                        r={donutRadius}
+                        fill="none"
+                        stroke={arc.color}
+                        strokeWidth="15"
+                        strokeLinecap="round"
+                        strokeDasharray={arc.dashArray}
+                        strokeDashoffset={arc.dashOffset}
+                      />
                     ))}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                    <span className="text-xl font-bold text-zinc-950 leading-none">
+                      {players.length}
+                    </span>
+                    <span className="text-[10px] text-zinc-400 font-medium mt-1">
+                      Students
+                    </span>
+                  </div>
+                </div>
+
+                {/* Legend */}
+                <div className="flex-1 space-y-2.5">
+                  {beltSegments.map((seg) => (
+                    <div
+                      key={seg.label}
+                      className="flex items-center justify-between text-xs"
+                    >
+                      <span className="flex items-center gap-2 text-zinc-600 font-medium">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: seg.color }}
+                        />
+                        {seg.label}
+                      </span>
+                      <span className="font-bold text-zinc-950">{seg.count}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Grand Total */}
-              <div className="flex justify-between items-center pt-4 border-t border-gray-100">
-                <span className="text-base font-black text-gray-900">Total Amount</span>
-                <span className="text-xl font-black text-red-600">Rs. {Number(selectedOrder.total_amount).toLocaleString()}</span>
+              <p className="text-[11px] text-zinc-400 pt-3 border-t border-gray-100 mt-2">
+                Calculated from active Kyu &amp; Dan profiles across all dojos
+              </p>
+            </div>
+
+            {/* Dojo Distribution Soft Mint Card (Signature Striped Bars!) */}
+            <div className="bg-[#e3f7ea] rounded-[28px] p-5 sm:p-6 border border-[#c6edd4] flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-8 w-8 rounded-full bg-white text-dojo-green flex items-center justify-center text-xs shadow-xs">
+                    <FaChartBar />
+                  </span>
+                  <h3 className="text-sm font-semibold text-zinc-950">
+                    Dojo Branches
+                  </h3>
+                </div>
+                <Link
+                  href="/admin/dojos"
+                  className="text-[11px] font-semibold text-zinc-700 bg-white/80 hover:bg-white px-3 py-1 rounded-full transition-colors"
+                >
+                  {dojos.length} Active
+                </Link>
+              </div>
+
+              {/* 3 Signature Visual Columns */}
+              <div className="grid grid-cols-3 gap-3 items-end h-44 pt-4">
+                {dojoStats.map((branch, idx) => {
+                  const barStyle =
+                    idx === 0
+                      ? "dojo-stripes border border-dojo-green/30"
+                      : idx === 1
+                      ? "bg-[#121212] shadow-lg"
+                      : "bg-gradient-to-b from-white to-white/40 border border-white";
+
+                  return (
+                    <Link
+                      key={branch.id}
+                      href="/admin/dojos"
+                      className="flex flex-col items-center justify-end h-full gap-2 group"
+                    >
+                      <span className="bg-white text-zinc-900 text-[10px] font-semibold px-2.5 py-1 rounded-full shadow-xs truncate max-w-full">
+                        {branch.shortName}{" "}
+                        <strong className="text-dojo-green">{branch.count}</strong>
+                      </span>
+                      <div
+                        className={`w-full rounded-2xl transition-transform duration-300 group-hover:-translate-y-1 ${barStyle}`}
+                        style={{ height: `${branch.heightPct}%` }}
+                      />
+                    </Link>
+                  );
+                })}
               </div>
             </div>
-
-            {/* Modal Actions */}
-            <div className="bg-gray-50 p-4 border-t border-gray-100 flex flex-wrap gap-2 justify-end">
-              {selectedOrder.status !== "pending" && (
-                <button
-                  onClick={() => updateStatus(selectedOrder.id, "pending")}
-                  className="flex-1 sm:flex-none flex items-center justify-center gap-1 bg-amber-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-amber-600 transition-colors"
-                >
-                  <FaClock /> Mark Pending
-                </button>
-              )}
-              {selectedOrder.status !== "cancelled" && (
-                <button
-                  onClick={() => updateStatus(selectedOrder.id, "cancelled")}
-                  className="flex-1 sm:flex-none flex items-center justify-center gap-1 bg-red-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-red-700 transition-colors"
-                >
-                  <FaTimes /> Cancel Order
-                </button>
-              )}
-              {selectedOrder.status !== "completed" && (
-                <button
-                  onClick={() => updateStatus(selectedOrder.id, "completed")}
-                  className="flex-1 sm:flex-none flex items-center justify-center gap-1 bg-green-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-green-700 transition-colors"
-                >
-                  <FaCheck /> Complete Order
-                </button>
-              )}
-            </div>
-
           </div>
         </div>
+
+        {/* RIGHT COLUMN (4 Cols) — Next Grading Countdown & Mouse-Tracking 3D Orb Hub */}
+        <div
+          ref={hubCardRef}
+          onMouseMove={handleHubMouseMove}
+          onMouseLeave={handleHubMouseLeave}
+          className="xl:col-span-4 bg-[#0c0f0d] text-white rounded-[28px] p-6 border border-zinc-800/80 shadow-xl flex flex-col justify-between gap-5 relative overflow-hidden"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 50% 34%, rgba(5, 156, 64, 0.22) 0%, transparent 58%)",
+          }}
+        >
+          {/* Top Header */}
+          <div className="flex items-center justify-between relative z-10">
+            <Link
+              href="/results"
+              target="_blank"
+              title="Open Public Results Portal"
+              className="h-9 w-9 rounded-full bg-white/[0.06] hover:bg-white/15 border border-white/10 flex items-center justify-center text-xs text-zinc-300 transition-colors"
+            >
+              <FaExternalLinkAlt />
+            </Link>
+            <span className="text-sm font-semibold tracking-tight text-white">
+              Next Grading Hub
+            </span>
+            {isChief ? (
+              <Link
+                href="/admin/gradings"
+                title="Manage Grading Events"
+                className="h-9 w-9 rounded-full bg-white/[0.06] hover:bg-dojo-green border border-white/10 flex items-center justify-center text-xs text-white transition-colors"
+              >
+                <FaPlus />
+              </Link>
+            ) : (
+              <span className="h-9 w-9" />
+            )}
+          </div>
+
+          {/* Interactive Mouse-Tracking 3D Countdown Orb */}
+          <div
+            className="flex flex-col items-center text-center py-1 relative z-10"
+            style={{ perspective: "750px" }}
+          >
+            <div className="relative h-40 w-40 flex items-center justify-center mb-4">
+              {/* Mouse-tracking Outer Emerald & Crimson Aura */}
+              <motion.div
+                style={{ x: auraX, y: auraY }}
+                animate={{ scale: [1, 1.07, 1] }}
+                transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+                className="absolute inset-0 rounded-full blur-2xl opacity-75 pointer-events-none"
+              >
+                <div
+                  className="w-full h-full rounded-full"
+                  style={{
+                    background:
+                      "radial-gradient(circle at 35% 35%, #22c55e, #059c40 55%, rgba(210,43,43,0.5) 100%)",
+                  }}
+                />
+              </motion.div>
+
+              {/* Glossy 3D Tracking Sphere */}
+              <motion.div
+                style={{
+                  x: orbX,
+                  y: orbY,
+                  rotateX: orbRotateX,
+                  rotateY: orbRotateY,
+                  transformStyle: "preserve-3d",
+                  background:
+                    "radial-gradient(circle at 30% 28%, #bbf7d0 0%, #22c55e 28%, #059c40 62%, #07190e 95%)",
+                  boxShadow:
+                    "inset -10px -12px 24px rgba(0,0,0,0.65), inset 8px 8px 20px rgba(255,255,255,0.42), 0 18px 36px rgba(5,156,64,0.28)",
+                }}
+                whileHover={{ scale: 1.05 }}
+                transition={{ type: "spring", stiffness: 220, damping: 18 }}
+                className="relative h-32 w-32 rounded-full border border-white/30 flex flex-col items-center justify-center overflow-hidden select-none cursor-default"
+              >
+                {/* Dynamic Specular Light Glare following mouse */}
+                <motion.div
+                  style={{ x: glareX, y: glareY }}
+                  className="pointer-events-none absolute -top-6 -left-6 h-24 w-24 rounded-full bg-white/40 blur-xl"
+                />
+
+                <span className="relative z-10 text-3xl font-black text-white drop-shadow leading-none tracking-tight">
+                  {countdownInfo.value}
+                </span>
+                <span className="relative z-10 text-[10px] font-bold uppercase tracking-[0.2em] text-white/95 mt-1">
+                  {countdownInfo.label}
+                </span>
+              </motion.div>
+            </div>
+
+            <p className="text-sm font-semibold text-white line-clamp-1 px-2">
+              {featuredGrading ? featuredGrading.title : "No Grading Scheduled"}
+            </p>
+            <p className="text-xs text-zinc-400 mt-1">
+              {featuredGrading
+                ? `${featuredGrading.grading_date} • ${featuredCandidateCount} candidate${
+                    featuredCandidateCount === 1 ? "" : "s"
+                  }`
+                : "Create a grading event to start countdown"}
+            </p>
+          </div>
+
+          {/* 2 Glass Quick Action Tiles: Publish Status + Gradings */}
+          <div className="grid grid-cols-2 gap-3 relative z-10">
+            <button
+              type="button"
+              disabled={!featuredGrading || !isChief}
+              onClick={handleQuickTogglePublish}
+              title={
+                isChief
+                  ? "Toggle public results visibility"
+                  : "Only Chief Instructor can publish results"
+              }
+              className={`border rounded-2xl p-4 flex flex-col items-center justify-center gap-2 text-center transition-all ${
+                isChief ? "cursor-pointer" : "cursor-default"
+              } disabled:opacity-60 ${
+                featuredGrading?.is_published
+                  ? "bg-dojo-green/15 hover:bg-dojo-green/25 border-dojo-green/40"
+                  : "bg-white/[0.04] hover:bg-white/[0.09] border-white/10"
+              }`}
+            >
+              <span
+                className={`h-9 w-9 rounded-xl flex items-center justify-center text-sm ${
+                  featuredGrading?.is_published
+                    ? "bg-dojo-green text-white"
+                    : "bg-amber-400/20 text-amber-300"
+                }`}
+              >
+                {featuredGrading?.is_published ? <FaGlobe /> : <FaEyeSlash />}
+              </span>
+              <span className="text-xs font-semibold text-zinc-100">
+                {featuredGrading?.is_published
+                  ? "Published Live"
+                  : isChief
+                  ? "Publish Results"
+                  : "Draft Status"}
+              </span>
+            </button>
+
+            <Link
+              href="/admin/gradings"
+              className="bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 rounded-2xl p-4 flex flex-col items-center justify-center gap-2 text-center transition-all"
+            >
+              <span className="h-9 w-9 rounded-xl bg-dojo-green/20 text-emerald-400 flex items-center justify-center text-sm">
+                <FaFileExcel />
+              </span>
+              <span className="text-xs font-semibold text-zinc-100">
+                {isChief ? "Excel & Sheet" : "View Gradings"}
+              </span>
+            </Link>
+          </div>
+
+          {/* Quick Student Lookup + QR Scan Bar */}
+          <div className="space-y-2 relative z-10">
+            {scannedBuyer ? (
+              <Link
+                href={
+                  scannedBuyer.type === "instructor"
+                    ? "/admin/instructors"
+                    : "/admin/players"
+                }
+                className="flex items-center justify-between gap-2 bg-dojo-green/15 border border-dojo-green/40 rounded-xl px-3.5 py-2 text-xs hover:bg-dojo-green/25 transition-colors"
+              >
+                <span className="truncate font-semibold text-emerald-200">
+                  {scannedBuyer.type === "instructor"
+                    ? `${scannedBuyer.instructor.name} (${scannedBuyer.instructor.instructor_code})`
+                    : `${scannedBuyer.player.full_name} (${scannedBuyer.player.reg_no})`}
+                </span>
+                <span className="text-[10px] font-bold text-white shrink-0">
+                  {scannedBuyer.type === "instructor"
+                    ? "Sensei →"
+                    : `${scannedBuyer.player.current_belt.split("-")[0]} →`}
+                </span>
+              </Link>
+            ) : (
+              quickMatch && (
+                <Link
+                  href="/admin/players"
+                  className="flex items-center justify-between gap-2 bg-dojo-green/15 border border-dojo-green/40 rounded-xl px-3.5 py-2 text-xs hover:bg-dojo-green/25 transition-colors"
+                >
+                  <span className="truncate font-semibold text-emerald-200">
+                    {quickMatch.full_name} ({quickMatch.reg_no})
+                  </span>
+                  <span className="text-[10px] font-bold text-white shrink-0">
+                    {quickMatch.current_belt.split("-")[0]} →
+                  </span>
+                </Link>
+              )
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                router.push("/admin/players");
+              }}
+              className="flex items-center gap-1.5 bg-white/[0.06] border border-white/10 rounded-full pl-4 pr-1.5 py-1.5 focus-within:border-dojo-green transition-colors"
+            >
+              <input
+                type="text"
+                value={quickQuery}
+                onChange={(e) => {
+                  setQuickQuery(e.target.value);
+                  if (scannedBuyer) setScannedBuyer(null);
+                }}
+                placeholder="Lookup Reg No or scan QR..."
+                className="flex-1 bg-transparent text-xs text-white placeholder-zinc-500 outline-none min-w-0"
+              />
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                title="Scan Student or Instructor QR"
+                className="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 text-zinc-200 flex items-center justify-center text-xs transition-colors cursor-pointer shrink-0"
+              >
+                <FaQrcode />
+              </button>
+              <button
+                type="submit"
+                aria-label="Go to players"
+                className="h-8 w-8 rounded-full bg-dojo-green hover:bg-emerald-500 text-white flex items-center justify-center text-xs transition-colors cursor-pointer shrink-0"
+              >
+                <FaPaperPlane className="text-[11px]" />
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Full-Width Modern Table Card (Segmented Belt Progress Bars!) */}
+      <div className="bg-white rounded-[28px] p-5 sm:p-6 border border-gray-200/60 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div className="flex items-center gap-2.5">
+            <span className="h-8 w-8 rounded-full bg-[#e3f7ea] text-dojo-green flex items-center justify-center text-xs">
+              <FaListUl />
+            </span>
+            <h2 className="text-base font-semibold text-zinc-950">
+              Students &amp; Belt Progression
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              value={tableDojoFilter}
+              onChange={(e) => setTableDojoFilter(e.target.value)}
+              className="text-xs font-semibold text-zinc-700 bg-[#f4f6f8] border border-gray-200/80 rounded-full px-3.5 py-2 outline-none cursor-pointer"
+            >
+              <option value="all">All Dojos</option>
+              {dojos.map((d) => (
+                <option key={d.id} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <Link
+              href="/admin/players"
+              className="text-xs font-semibold text-dojo-green hover:underline px-2"
+            >
+              View All
+            </Link>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="text-[11px] font-medium text-zinc-400 border-b border-gray-100">
+                <th className="py-3 pr-4">Student</th>
+                <th className="py-3 px-4">Dojo Branch</th>
+                <th className="py-3 px-4">Current Rank</th>
+                <th className="py-3 px-4">Belt Journey</th>
+                <th className="py-3 px-4">Latest Exam</th>
+                <th className="py-3 pl-4 text-right">Reg No</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100/80 text-sm">
+              {tablePlayers.slice(0, 6).map((player) => {
+                const filledBars = getBeltStepCount(player.current_belt);
+                const latestExam = getLatestGradingForPlayer(player.id);
+                const isBlackBelt = player.current_belt.includes("Black");
+                const initials = player.full_name
+                  .split(" ")
+                  .map((w) => w[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase();
+
+                return (
+                  <tr
+                    key={player.id}
+                    className="hover:bg-[#f8faf9] transition-colors"
+                  >
+                    <td className="py-3.5 pr-4">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className="h-9 w-9 rounded-full bg-[#101311] text-white text-xs font-bold flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundImage:
+                              "radial-gradient(circle at 30% 30%, rgba(5, 156, 64, 0.7), transparent 75%)",
+                          }}
+                        >
+                          {initials}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-zinc-900 leading-tight">
+                            {player.full_name}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 flex items-center gap-1 mt-0.5">
+                            <FaUserTie className="text-[9px]" />{" "}
+                            {player.sensei_name}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 text-xs font-medium text-zinc-600">
+                      <span className="inline-flex items-center gap-1.5">
+                        <FaBuilding className="text-dojo-green text-[10px]" />
+                        {player.dojo_name}
+                      </span>
+                    </td>
+
+                    <td className="py-3.5 px-4">
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${getBeltBadgeStyle(
+                          player.current_belt
+                        )}`}
+                      >
+                        {player.current_belt}
+                      </span>
+                    </td>
+
+                    {/* Signature Segmented Vertical Progress Bars */}
+                    <td className="py-3.5 px-4">
+                      <div
+                        className="flex items-center gap-1"
+                        title={`Rank level ${filledBars} / 10`}
+                      >
+                        {Array.from({ length: 10 }, (_, i) => (
+                          <span
+                            key={i}
+                            className={`h-4 w-1.5 rounded-full transition-colors ${
+                              i < filledBars
+                                ? isBlackBelt
+                                  ? "bg-[#121212]"
+                                  : "bg-dojo-green"
+                                : "bg-gray-200"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4">
+                      {latestExam ? (
+                        <span
+                          className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full ${
+                            latestExam.result === "merit"
+                              ? "bg-purple-100 text-purple-700"
+                              : latestExam.result === "pass"
+                              ? "bg-[#e3f7ea] text-[#047a32]"
+                              : latestExam.result === "fail"
+                              ? "bg-red-100 text-dojo-red"
+                              : "bg-amber-100 text-amber-700"
+                          }`}
+                        >
+                          {latestExam.result}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-zinc-400">—</span>
+                      )}
+                    </td>
+
+                    <td className="py-3.5 pl-4 text-right font-mono text-xs font-bold text-zinc-700">
+                      {player.reg_no}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {/* QR Scanner Modal for Dashboard Quick Lookup */}
+      {scannerOpen && (
+        <QrScannerModal
+          title="Scan Student or Instructor QR"
+          subtitle="Scan a Seishinwakai QR ID card to instantly identify the member."
+          onScanSuccess={handleDashboardQrScan}
+          onClose={() => setScannerOpen(false)}
+        />
       )}
     </div>
   );

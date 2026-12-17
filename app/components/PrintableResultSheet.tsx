@@ -1,0 +1,246 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  GradingEvent,
+  GradingResult,
+  Player,
+  getEventExaminers,
+} from "@/lib/types";
+import { buildPlayerQrValue, generateQrDataUrl } from "@/lib/qrIdentity";
+
+interface PrintableResultSheetProps {
+  player: Player;
+  results: GradingResult[];
+  eventMap: Map<string, GradingEvent>;
+}
+
+export default function PrintableResultSheet({
+  player,
+  results,
+  eventMap,
+}: PrintableResultSheetProps) {
+  const [qrUrl, setQrUrl] = useState<string>("");
+
+  useEffect(() => {
+    let active = true;
+    generateQrDataUrl(buildPlayerQrValue(player.reg_no))
+      .then((url) => {
+        if (active) setQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [player.reg_no]);
+
+  const issuedDate = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date());
+
+  return (
+    <div className="print:w-[210mm] print:h-[297mm] mx-auto max-w-[210mm] bg-white text-zinc-900">
+      <div
+        className="flex flex-col justify-between min-h-[260mm] print:min-h-full print:h-full p-8 sm:p-12 print:px-[16mm] print:py-[15mm]"
+        style={{ fontFamily: "var(--font-geist-sans), Inter, Arial, sans-serif" }}
+      >
+        {/* Top & Main Content */}
+        <div className="space-y-9">
+          {/* Minimal Header */}
+          <div className="flex items-start justify-between gap-6 pb-6 border-b border-zinc-200">
+            <div className="space-y-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/seishinwakai-black.png"
+                alt="Japan Karate Seishinwakai"
+                className="h-12 w-auto object-contain"
+              />
+              <div>
+                <p className="text-lg font-semibold tracking-tight text-zinc-950">
+                  Statement of Examination Results
+                </p>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Official Kyu &amp; Dan Grading Record • Issued {issuedDate}
+                </p>
+              </div>
+            </div>
+
+            {qrUrl && (
+              <div className="text-right shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={qrUrl}
+                  alt={`QR ${player.reg_no}`}
+                  className="w-16 h-16 object-contain ml-auto"
+                />
+                <p className="font-mono text-[10px] text-zinc-400 mt-1">
+                  {player.reg_no}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Minimal Candidate Details */}
+          <div className="grid grid-cols-3 gap-x-8 gap-y-5 text-xs pb-7 border-b border-zinc-200">
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400 block">
+                Student Name
+              </span>
+              <span className="text-sm font-semibold text-zinc-950 mt-0.5 block">
+                {player.full_name}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400 block">
+                Registration No
+              </span>
+              <span className="font-mono text-sm font-semibold text-zinc-950 mt-0.5 block">
+                {player.reg_no}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400 block">
+                Current Rank
+              </span>
+              <span className="text-sm font-semibold text-[#059c40] mt-0.5 block">
+                {player.current_belt}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400 block">
+                Dojo Branch
+              </span>
+              <span className="font-medium text-zinc-800 mt-0.5 block">
+                {player.dojo_name}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400 block">
+                Instructor
+              </span>
+              <span className="font-medium text-zinc-800 mt-0.5 block">
+                {player.sensei_name}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400 block">
+                Date of Birth
+              </span>
+              <span className="font-medium text-zinc-800 mt-0.5 block">
+                {player.dob || "—"}
+              </span>
+            </div>
+          </div>
+
+          {/* Minimal Results Table */}
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400 mb-3">
+              Examination Record
+            </p>
+
+            {results.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-6">
+                No published examination results found.
+              </p>
+            ) : (
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b-2 border-zinc-900 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    <th className="py-2.5 pr-4">Examination</th>
+                    <th className="py-2.5 px-3">Previous</th>
+                    <th className="py-2.5 px-3">Awarded</th>
+                    <th className="py-2.5 px-3">Certificate No</th>
+                    <th className="py-2.5 pl-3 text-right">Result</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200">
+                  {results.map((res) => {
+                    const ev = eventMap.get(res.grading_event_id);
+                    const examiners = ev ? getEventExaminers(ev) : [];
+                    const isMerit = res.result === "merit";
+                    const isPass = res.result === "pass" || isMerit;
+
+                    return (
+                      <tr key={res.id}>
+                        <td className="py-4 pr-4 align-top">
+                          <p className="font-semibold text-zinc-950">
+                            {ev?.title || "Grading Examination"}
+                          </p>
+                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                            {ev?.grading_date}
+                            {ev?.venue ? ` • ${ev.venue}` : ""}
+                          </p>
+                          {examiners.length > 0 && (
+                            <p className="text-[11px] text-zinc-400 mt-0.5">
+                              Examiner{examiners.length > 1 ? "s" : ""}:{" "}
+                              {examiners.join(", ")}
+                            </p>
+                          )}
+                          {res.remarks && (
+                            <p className="text-[11px] text-zinc-600 italic mt-1">
+                              {res.remarks}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-4 px-3 align-top text-zinc-600">
+                          {res.previous_belt}
+                        </td>
+                        <td className="py-4 px-3 align-top font-semibold text-zinc-950">
+                          {res.awarded_belt}
+                        </td>
+                        <td className="py-4 px-3 align-top font-mono text-zinc-700">
+                          {res.certificate_no || "Pending"}
+                        </td>
+                        <td className="py-4 pl-3 align-top text-right">
+                          <span
+                            className={`font-bold uppercase text-[11px] ${
+                              isMerit
+                                ? "text-purple-700"
+                                : isPass
+                                ? "text-[#059c40]"
+                                : "text-[#d22b2b]"
+                            }`}
+                          >
+                            {isMerit
+                              ? "Merit Pass"
+                              : isPass
+                              ? "Passed"
+                              : res.result}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+
+        {/* Minimal Footer Pinned to Bottom of A4 */}
+        <div className="pt-5 mt-auto border-t border-zinc-200 flex items-end justify-between gap-4 text-[10px] text-zinc-500">
+          <div className="space-y-0.5">
+            <p className="font-medium text-zinc-700">
+              This is a computer-generated official statement of examination results. No signature is required.
+            </p>
+            <p className="text-zinc-400">
+              Japan Karate Do Shotokan Ryu Seishinwakai • Sri Lanka
+            </p>
+          </div>
+          <span className="font-mono text-zinc-400 shrink-0">
+            {player.reg_no} • {issuedDate}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

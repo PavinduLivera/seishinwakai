@@ -1,6 +1,6 @@
 import { FaHistory, FaBullseye, FaHandsHelping, FaAward, FaSchool, FaCheckCircle, FaGlobe, FaCertificate, FaShieldAlt, FaCheck, FaDiceD6, FaFingerprint, FaChevronRight, FaDotCircle } from "react-icons/fa";
 import PageHeader from "../components/PageHeader";
-import Image from "next/image";
+import SiteImage from "./SiteImage";
 
 export default function AboutPage() {
   const coachedSchools = [
@@ -55,13 +55,11 @@ export default function AboutPage() {
         <div className="md:col-span-5 w-full">
           {/* Mobile වලදී h-[420px] දාලා තියෙන නිසා රූපය ලස්සනට පේනවා */}
           <div className="relative h-[420px] sm:h-[480px] md:h-[500px] w-full rounded-2xl overflow-hidden shadow-sm bg-gray-50">
-            <Image 
-              src="/coaches/shihan-herath.jpg" 
-              alt="Shihan S C Herath" 
-              fill
-              priority
-              sizes="(max-width: 768px) 100vw, 40vw"
-              className="object-cover object-top" // object-top මඟින් හිස කොටස කැපීම වළක්වයි
+            <SiteImage
+              slot="aboutChiefImage"
+              fallback="/coaches/shihan-herath.jpg"
+              alt="Shihan S C Herath"
+              className="w-full h-full object-cover object-top"
             />
           </div>
         </div>
@@ -97,12 +95,11 @@ export default function AboutPage() {
         {/* Image Container - Mobile වලදී උඩටම එන්න order-1 දාලා තියෙනවා (Desktop එකේදී දකුණට යයි) */}
         <div className="md:col-span-5 md:order-2 w-full order-1">
           <div className="relative h-[420px] sm:h-[480px] md:h-[500px] w-full rounded-2xl overflow-hidden shadow-sm bg-gray-50">
-            <Image 
-              src="/coaches/sensei-thilini.jpg" 
-              alt="Sensei P. Thilini Priyangani Kulathunga" 
-              fill
-              sizes="(max-width: 768px) 100vw, 40vw"
-              className="object-cover object-top" // Mobile view එකේදී පින්තූරය හරියටම center/top වෙන්න
+            <SiteImage
+              slot="aboutAssistantImage"
+              fallback="/coaches/sensei-thilini.jpg"
+              alt="Sensei P. Thilini Priyangani Kulathunga"
+              className="w-full h-full object-cover object-top"
             />
           </div>
         </div>

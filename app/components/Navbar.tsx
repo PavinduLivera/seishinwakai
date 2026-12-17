@@ -12,9 +12,11 @@ export default function Navbar() {
     { name: "Home", href: "/" },
     { name: "Dojos", href: "/dojos" },
     { name: "About", href: "/about" },
+    { name: "Calendar", href: "/calendar" },
     { name: "Achievements", href: "/achievements" },
-    { name: "Contact Us", href: "/contact" },
+    { name: "Results", href: "/results" },
     { name: "Store", href: "/store" },
+    { name: "Contact Us", href: "/contact" },
   ];
 
   return (
