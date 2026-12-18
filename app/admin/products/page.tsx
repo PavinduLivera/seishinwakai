@@ -177,94 +177,194 @@ export default function AdminProductsPage() {
         </select>
       </div>
 
-      {/* Products Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-gray-50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
-                <th className="p-4">Product</th>
-                <th className="p-4">Selling Price</th>
-                <th className="p-4">Instructor Price</th>
-                <th className="p-4">Margin</th>
-                <th className="p-4">Sizes</th>
-                <th className="p-4 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-sm">
-              {filtered.map((product) => {
-                const margin = product.price - product.instructor_price;
-                return (
-                  <tr key={product.id} className="hover:bg-gray-50/70">
-                    <td className="p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="h-12 w-12 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
-                          {product.image && !failedThumbIds[product.id] ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={product.image}
-                              alt={product.name}
-                              onError={() =>
-                                setFailedThumbIds((prev) => ({
-                                  ...prev,
-                                  [product.id]: true,
-                                }))
-                              }
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <FaImage className="text-gray-300 text-base" />
-                          )}
-                        </div>
-                        <div>
-                          <span className="text-[10px] font-black uppercase text-gray-400">
-                            {product.category}
-                          </span>
-                          <div className="font-bold text-zinc-950">
-                            {product.name}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="p-4 font-black text-zinc-900">
-                      Rs. {product.price.toLocaleString()}
-                    </td>
-                    <td className="p-4 font-black text-emerald-700">
-                      Rs. {product.instructor_price.toLocaleString()}
-                    </td>
-                    <td className="p-4">
-                      <span className="text-xs font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full">
-                        +Rs. {margin.toLocaleString()}
-                      </span>
-                    </td>
-                    <td className="p-4 text-xs text-gray-500 max-w-xs">
-                      {product.sizes.length > 0 ? product.sizes.join(", ") : "Standard"}
-                    </td>
-                    <td className="p-4">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() => openEditModal(product)}
-                          className="p-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white transition-colors cursor-pointer"
-                          title="Edit Product"
-                        >
-                          <FaEdit className="text-xs" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(product)}
-                          className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
-                          title="Delete Product"
-                        >
-                          <FaTrash className="text-xs" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {/* Products Table / Mobile Cards */}
+      {filtered.length === 0 ? (
+        <div className="bg-white p-14 rounded-2xl border border-gray-100 text-center text-gray-400 text-sm font-medium">
+          No products found.
         </div>
-      </div>
+      ) : (
+        <>
+          {/* Desktop Table */}
+          <div className="hidden md:block bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-gray-50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
+                    <th className="p-4">Product</th>
+                    <th className="p-4">Selling Price</th>
+                    <th className="p-4">Instructor Price</th>
+                    <th className="p-4">Margin</th>
+                    <th className="p-4">Sizes</th>
+                    <th className="p-4 text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-sm">
+                  {filtered.map((product) => {
+                    const margin = product.price - product.instructor_price;
+                    return (
+                      <tr key={product.id} className="hover:bg-gray-50/70">
+                        <td className="p-4">
+                          <div className="flex items-center gap-3">
+                            <div className="h-12 w-12 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
+                              {product.image && !failedThumbIds[product.id] ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={product.image}
+                                  alt={product.name}
+                                  onError={() =>
+                                    setFailedThumbIds((prev) => ({
+                                      ...prev,
+                                      [product.id]: true,
+                                    }))
+                                  }
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <FaImage className="text-gray-300 text-base" />
+                              )}
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-black uppercase text-gray-400">
+                                {product.category}
+                              </span>
+                              <div className="font-bold text-zinc-950">
+                                {product.name}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-4 font-black text-zinc-900">
+                          Rs. {product.price.toLocaleString()}
+                        </td>
+                        <td className="p-4 font-black text-emerald-700">
+                          Rs. {product.instructor_price.toLocaleString()}
+                        </td>
+                        <td className="p-4">
+                          <span className="text-xs font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full">
+                            +Rs. {margin.toLocaleString()}
+                          </span>
+                        </td>
+                        <td className="p-4 text-xs text-gray-500 max-w-xs">
+                          {product.sizes.length > 0 ? product.sizes.join(", ") : "Standard"}
+                        </td>
+                        <td className="p-4">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              onClick={() => openEditModal(product)}
+                              className="p-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white transition-colors cursor-pointer"
+                              title="Edit Product"
+                            >
+                              <FaEdit className="text-xs" />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(product)}
+                              className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
+                              title="Delete Product"
+                            >
+                              <FaTrash className="text-xs" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Mobile Cards */}
+          <div className="md:hidden space-y-3">
+            {filtered.map((product) => {
+              const margin = product.price - product.instructor_price;
+              return (
+                <div
+                  key={product.id}
+                  className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="h-14 w-14 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
+                      {product.image && !failedThumbIds[product.id] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          onError={() =>
+                            setFailedThumbIds((prev) => ({
+                              ...prev,
+                              [product.id]: true,
+                            }))
+                          }
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <FaImage className="text-gray-300 text-lg" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[10px] font-black uppercase text-gray-400">
+                        {product.category}
+                      </span>
+                      <h3 className="font-bold text-zinc-950 text-sm leading-snug">
+                        {product.name}
+                      </h3>
+                      <p className="text-[11px] text-gray-500 mt-0.5 truncate">
+                        Sizes:{" "}
+                        {product.sizes.length > 0
+                          ? product.sizes.join(", ")
+                          : "Standard"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 bg-gray-50 rounded-xl p-2.5 text-center">
+                    <div>
+                      <p className="text-[9px] font-bold uppercase text-gray-400">
+                        Selling
+                      </p>
+                      <p className="text-xs font-black text-zinc-900 mt-0.5">
+                        Rs. {product.price.toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[9px] font-bold uppercase text-emerald-600">
+                        Instructor
+                      </p>
+                      <p className="text-xs font-black text-emerald-700 mt-0.5">
+                        Rs. {product.instructor_price.toLocaleString()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[9px] font-bold uppercase text-gray-400">
+                        Margin
+                      </p>
+                      <p className="text-xs font-bold text-emerald-700 mt-0.5">
+                        +Rs. {margin.toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
+                    <button
+                      onClick={() => openEditModal(product)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <FaEdit className="text-xs" /> Edit Product
+                    </button>
+                    <button
+                      onClick={() => handleDelete(product)}
+                      className="p-2.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
+                      title="Delete Product"
+                    >
+                      <FaTrash className="text-xs" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       {/* Add / Edit Product Modal */}
       {modalOpen && (

@@ -207,97 +207,173 @@ export default function AdminInstructorsPage() {
         </select>
       </div>
 
-      {/* Instructors Table */}
+      {/* Instructors Table / Mobile Cards */}
       {filtered.length === 0 ? (
         <div className="bg-white p-14 rounded-2xl border border-gray-100 text-center text-gray-400 text-sm font-medium">
           No instructors found.
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
-                  <th className="p-4">Instructor</th>
-                  <th className="p-4">Rank &amp; Role</th>
-                  <th className="p-4">Branch &amp; Contact</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 text-sm">
-                {filtered.map((ins) => (
-                  <tr key={ins.id} className="hover:bg-gray-50/70">
-                    <td className="p-4">
+        <>
+          {/* Desktop Table */}
+          <div className="hidden md:block bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-gray-50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
+                    <th className="p-4">Instructor</th>
+                    <th className="p-4">Rank &amp; Role</th>
+                    <th className="p-4">Branch &amp; Contact</th>
+                    <th className="p-4">Status</th>
+                    <th className="p-4 text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-sm">
+                  {filtered.map((ins) => (
+                    <tr key={ins.id} className="hover:bg-gray-50/70">
+                      <td className="p-4">
+                        <span className="font-mono text-[11px] font-black text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+                          {ins.instructor_code}
+                        </span>
+                        <div className="font-bold text-zinc-950 mt-1">{ins.name}</div>
+                        <div className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
+                          <FaEnvelope className="text-[10px]" /> {ins.email}
+                        </div>
+                      </td>
+
+                      <td className="p-4">
+                        <span className="inline-block text-[11px] font-black px-2.5 py-0.5 rounded-full bg-zinc-900 text-white">
+                          {ins.rank}
+                        </span>
+                        <p className="text-xs text-gray-500 mt-1">{ins.role}</p>
+                      </td>
+
+                      <td className="p-4 text-xs">
+                        <p className="font-semibold text-zinc-800 flex items-center gap-1.5">
+                          <FaBuilding className="text-dojo-green text-[10px]" />
+                          {ins.dojo_name}
+                        </p>
+                        <p className="text-gray-500 flex items-center gap-1.5 mt-1">
+                          <FaPhoneAlt className="text-[10px]" /> {ins.phone}
+                        </p>
+                      </td>
+
+                      <td className="p-4">
+                        <span
+                          className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
+                            ins.status === "active"
+                              ? "bg-green-100 text-green-700"
+                              : "bg-gray-200 text-gray-600"
+                          }`}
+                        >
+                          {ins.status}
+                        </span>
+                      </td>
+
+                      <td className="p-4">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            onClick={() => setQrTarget(ins)}
+                            title="View / Download QR ID Card"
+                            className="p-2 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-400 hover:text-zinc-950 transition-colors cursor-pointer"
+                          >
+                            <FaQrcode className="text-xs" />
+                          </button>
+                          <button
+                            onClick={() => openEditModal(ins)}
+                            title="Edit Instructor"
+                            className="p-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white transition-colors cursor-pointer"
+                          >
+                            <FaEdit className="text-xs" />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(ins)}
+                            title="Delete Instructor"
+                            className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
+                          >
+                            <FaTrash className="text-xs" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Mobile Cards */}
+          <div className="md:hidden space-y-3">
+            {filtered.map((ins) => (
+              <div
+                key={ins.id}
+                className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono text-[11px] font-black text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
                         {ins.instructor_code}
                       </span>
-                      <div className="font-bold text-zinc-950 mt-1">{ins.name}</div>
-                      <div className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
-                        <FaEnvelope className="text-[10px]" /> {ins.email}
-                      </div>
-                    </td>
-
-                    <td className="p-4">
-                      <span className="inline-block text-[11px] font-black px-2.5 py-0.5 rounded-full bg-zinc-900 text-white">
+                      <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-zinc-900 text-white">
                         {ins.rank}
                       </span>
-                      <p className="text-xs text-gray-500 mt-1">{ins.role}</p>
-                    </td>
+                    </div>
+                    <h3 className="font-bold text-zinc-950 text-base mt-1.5 truncate">
+                      {ins.name}
+                    </h3>
+                    <p className="text-xs text-gray-500">{ins.role}</p>
+                  </div>
+                  <span
+                    className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0 ${
+                      ins.status === "active"
+                        ? "bg-green-100 text-green-700"
+                        : "bg-gray-200 text-gray-600"
+                    }`}
+                  >
+                    {ins.status}
+                  </span>
+                </div>
 
-                    <td className="p-4 text-xs">
-                      <p className="font-semibold text-zinc-800 flex items-center gap-1.5">
-                        <FaBuilding className="text-dojo-green text-[10px]" />
-                        {ins.dojo_name}
-                      </p>
-                      <p className="text-gray-500 flex items-center gap-1.5 mt-1">
-                        <FaPhoneAlt className="text-[10px]" /> {ins.phone}
-                      </p>
-                    </td>
+                <div className="bg-gray-50 rounded-xl p-3 space-y-1.5 text-xs">
+                  <p className="font-semibold text-zinc-800 flex items-center gap-1.5">
+                    <FaBuilding className="text-dojo-green text-[10px] shrink-0" />
+                    <span className="truncate">{ins.dojo_name}</span>
+                  </p>
+                  <p className="text-gray-600 flex items-center gap-1.5">
+                    <FaPhoneAlt className="text-[10px] shrink-0 text-gray-400" />
+                    <span>{ins.phone}</span>
+                  </p>
+                  <p className="text-gray-500 flex items-center gap-1.5 truncate">
+                    <FaEnvelope className="text-[10px] shrink-0 text-gray-400" />
+                    <span className="truncate">{ins.email}</span>
+                  </p>
+                </div>
 
-                    <td className="p-4">
-                      <span
-                        className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
-                          ins.status === "active"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-gray-200 text-gray-600"
-                        }`}
-                      >
-                        {ins.status}
-                      </span>
-                    </td>
-
-                    <td className="p-4">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() => setQrTarget(ins)}
-                          title="View / Download QR ID Card"
-                          className="p-2 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-400 hover:text-zinc-950 transition-colors cursor-pointer"
-                        >
-                          <FaQrcode className="text-xs" />
-                        </button>
-                        <button
-                          onClick={() => openEditModal(ins)}
-                          title="Edit Instructor"
-                          className="p-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white transition-colors cursor-pointer"
-                        >
-                          <FaEdit className="text-xs" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(ins)}
-                          title="Delete Instructor"
-                          className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
-                        >
-                          <FaTrash className="text-xs" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
+                  <button
+                    onClick={() => setQrTarget(ins)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-400 hover:text-zinc-950 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    <FaQrcode className="text-xs" /> QR ID
+                  </button>
+                  <button
+                    onClick={() => openEditModal(ins)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    <FaEdit className="text-xs" /> Edit
+                  </button>
+                  <button
+                    onClick={() => handleDelete(ins)}
+                    title="Delete Instructor"
+                    className="p-2.5 rounded-xl bg-red-50 text-red-600 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <FaTrash className="text-xs" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        </>
       )}
 
       {/* Add / Edit Instructor Modal */}

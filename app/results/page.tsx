@@ -137,12 +137,12 @@ export default function PublicGradingResultsPage() {
           opacity="opacity-20"
         />
 
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 mt-10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 mt-8 sm:mt-10">
           {/* Clean Official Card Container */}
-        <div className="bg-white border border-gray-200/90 rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] px-6 py-12 sm:px-12 sm:py-14">
+        <div className="bg-white border border-gray-200/90 rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.03)] px-4 py-8 sm:px-12 sm:py-14">
           {/* Centered Logo & Title */}
           <div className="text-center max-w-2xl mx-auto">
-            <div className="relative w-44 h-16 mx-auto mb-5">
+            <div className="relative w-40 sm:w-44 h-14 sm:h-16 mx-auto mb-4 sm:mb-5">
               <Image
                 src="/seishinwakai-black.png"
                 alt="Japan Karate Seishinwakai"
@@ -154,7 +154,7 @@ export default function PublicGradingResultsPage() {
 
             <h2
               style={{ textTransform: "none", fontFamily: "var(--font-geist-sans), Inter, sans-serif" }}
-              className="tracking-tight text-2xl sm:text-[26px] font-semibold text-[#47505a] leading-snug"
+              className="tracking-tight text-xl sm:text-[26px] font-semibold text-[#47505a] leading-snug"
             >
               Student Record of Examinations - Japan Karate Seishinwakai
             </h2>
@@ -309,108 +309,200 @@ export default function PublicGradingResultsPage() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2 shrink-0 print:hidden self-start sm:self-center">
+                <div className="flex flex-wrap gap-2 w-full sm:w-auto shrink-0 print:hidden">
                   <button
                     type="button"
                     onClick={() => setSheetPreviewOpen(true)}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-zinc-700 cursor-pointer"
+                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-zinc-700 cursor-pointer"
                   >
                     <FaFileAlt className="text-dojo-green" /> Preview Sheet
                   </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-dojo-black hover:bg-black text-white text-xs font-semibold cursor-pointer"
+                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-dojo-black hover:bg-black text-white text-xs font-semibold cursor-pointer"
                   >
                     <FaPrint /> Print Result Sheet
                   </button>
                 </div>
               </div>
 
-              {/* Examination Records Table */}
+              {/* Examination Records Table / Mobile Cards */}
               {matchedResults.length === 0 ? (
                 <div className="text-center py-8 text-sm text-gray-500 border border-gray-200 rounded-lg">
                   No published grading examination results found for this student yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto border border-gray-200 rounded-lg">
-                  <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                    <thead>
-                      <tr className="bg-[#f8f9fb] text-[11px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-200">
-                        <th className="p-3.5">Examination</th>
-                        <th className="p-3.5">Previous Belt</th>
-                        <th className="p-3.5">Awarded Belt</th>
-                        <th className="p-3.5">Certificate No</th>
-                        <th className="p-3.5 text-right">Result</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200">
-                      {matchedResults.map((res) => {
-                        const ev = publishedEventMap.get(res.grading_event_id);
-                        const examiners = ev ? getEventExaminers(ev) : [];
-                        const isMerit = res.result === "merit";
-                        const isPass = res.result === "pass" || isMerit;
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden sm:block overflow-x-auto border border-gray-200 rounded-lg">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="bg-[#f8f9fb] text-[11px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-200">
+                          <th className="p-3.5">Examination</th>
+                          <th className="p-3.5">Previous Belt</th>
+                          <th className="p-3.5">Awarded Belt</th>
+                          <th className="p-3.5">Certificate No</th>
+                          <th className="p-3.5 text-right">Result</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200">
+                        {matchedResults.map((res) => {
+                          const ev = publishedEventMap.get(res.grading_event_id);
+                          const examiners = ev ? getEventExaminers(ev) : [];
+                          const isMerit = res.result === "merit";
+                          const isPass = res.result === "pass" || isMerit;
 
-                        return (
-                          <tr key={res.id} className="hover:bg-gray-50/70">
-                            <td className="p-3.5">
-                              <p className="font-semibold text-zinc-900">
+                          return (
+                            <tr key={res.id} className="hover:bg-gray-50/70">
+                              <td className="p-3.5">
+                                <p className="font-semibold text-zinc-900">
+                                  {ev?.title || "Grading Examination"}
+                                </p>
+                                <p className="text-[11px] text-gray-400 mt-0.5">
+                                  {ev?.grading_date}
+                                  {ev?.venue ? ` • ${ev.venue}` : ""}
+                                </p>
+                                {examiners.length > 0 && (
+                                  <p className="text-[11px] text-gray-400 mt-0.5">
+                                    Examiner{examiners.length > 1 ? "s" : ""}:{" "}
+                                    {examiners.join(", ")}
+                                  </p>
+                                )}
+                                {res.remarks && (
+                                  <p className="text-[11px] text-zinc-600 mt-1">
+                                    Remarks: {res.remarks}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="p-3.5 text-gray-600">
+                                {res.previous_belt}
+                              </td>
+                              <td className="p-3.5">
+                                <span
+                                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-block ${getBeltBadgeStyle(
+                                    res.awarded_belt
+                                  )}`}
+                                >
+                                  {res.awarded_belt}
+                                </span>
+                              </td>
+                              <td className="p-3.5 font-mono text-xs font-semibold text-zinc-800">
+                                {res.certificate_no || "Pending"}
+                              </td>
+                              <td className="p-3.5 text-right">
+                                <span
+                                  className={`inline-block text-[11px] font-bold uppercase px-2.5 py-1 rounded-full ${
+                                    isMerit
+                                      ? "bg-purple-100 text-purple-700"
+                                      : isPass
+                                      ? "bg-green-100 text-green-700"
+                                      : "bg-red-100 text-red-700"
+                                  }`}
+                                >
+                                  {isMerit
+                                    ? "Merit Pass"
+                                    : isPass
+                                    ? "Passed"
+                                    : res.result}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Cards */}
+                  <div className="sm:hidden space-y-3">
+                    {matchedResults.map((res) => {
+                      const ev = publishedEventMap.get(res.grading_event_id);
+                      const examiners = ev ? getEventExaminers(ev) : [];
+                      const isMerit = res.result === "merit";
+                      const isPass = res.result === "pass" || isMerit;
+
+                      return (
+                        <div
+                          key={res.id}
+                          className="border border-gray-200 rounded-xl p-4 bg-white space-y-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-zinc-900 text-sm leading-snug">
                                 {ev?.title || "Grading Examination"}
                               </p>
                               <p className="text-[11px] text-gray-400 mt-0.5">
                                 {ev?.grading_date}
                                 {ev?.venue ? ` • ${ev.venue}` : ""}
                               </p>
-                              {examiners.length > 0 && (
-                                <p className="text-[11px] text-gray-400 mt-0.5">
-                                  Examiner{examiners.length > 1 ? "s" : ""}:{" "}
-                                  {examiners.join(", ")}
-                                </p>
-                              )}
-                              {res.remarks && (
-                                <p className="text-[11px] text-zinc-600 mt-1">
-                                  Remarks: {res.remarks}
-                                </p>
-                              )}
-                            </td>
-                            <td className="p-3.5 text-gray-600">
-                              {res.previous_belt}
-                            </td>
-                            <td className="p-3.5">
+                            </div>
+                            <span
+                              className={`inline-block text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shrink-0 ${
+                                isMerit
+                                  ? "bg-purple-100 text-purple-700"
+                                  : isPass
+                                  ? "bg-green-100 text-green-700"
+                                  : "bg-red-100 text-red-700"
+                              }`}
+                            >
+                              {isMerit
+                                ? "Merit Pass"
+                                : isPass
+                                ? "Passed"
+                                : res.result}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2.5 bg-[#f8f9fb] rounded-lg p-3 text-xs">
+                            <div>
+                              <span className="text-[10px] text-gray-400 block">
+                                Previous Belt
+                              </span>
+                              <span className="font-medium text-zinc-700">
+                                {res.previous_belt}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-gray-400 block">
+                                Awarded Belt
+                              </span>
                               <span
-                                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-block ${getBeltBadgeStyle(
+                                className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${getBeltBadgeStyle(
                                   res.awarded_belt
                                 )}`}
                               >
                                 {res.awarded_belt}
                               </span>
-                            </td>
-                            <td className="p-3.5 font-mono text-xs font-semibold text-zinc-800">
-                              {res.certificate_no || "Pending"}
-                            </td>
-                            <td className="p-3.5 text-right">
-                              <span
-                                className={`inline-block text-[11px] font-bold uppercase px-2.5 py-1 rounded-full ${
-                                  isMerit
-                                    ? "bg-purple-100 text-purple-700"
-                                    : isPass
-                                    ? "bg-green-100 text-green-700"
-                                    : "bg-red-100 text-red-700"
-                                }`}
-                              >
-                                {isMerit
-                                  ? "Merit Pass"
-                                  : isPass
-                                  ? "Passed"
-                                  : res.result}
+                            </div>
+                            <div className="col-span-2 pt-2 border-t border-gray-200/70 flex items-center justify-between gap-2">
+                              <span className="text-[10px] text-gray-400">
+                                Certificate No
                               </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              <span className="font-mono text-xs font-semibold text-zinc-800">
+                                {res.certificate_no || "Pending"}
+                              </span>
+                            </div>
+                          </div>
+
+                          {examiners.length > 0 && (
+                            <p className="text-[11px] text-gray-500">
+                              <span className="text-gray-400">
+                                Examiner{examiners.length > 1 ? "s" : ""}:{" "}
+                              </span>
+                              {examiners.join(", ")}
+                            </p>
+                          )}
+                          {res.remarks && (
+                            <p className="text-[11px] text-zinc-600 bg-gray-50 px-3 py-2 rounded-lg">
+                              Remarks: {res.remarks}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -420,19 +512,19 @@ export default function PublicGradingResultsPage() {
 
       {/* On-screen Sheet Preview Modal (Hidden when printing) */}
       {sheetPreviewOpen && matchedPlayer && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 print:hidden">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 print:hidden">
           <div className="bg-gray-100 w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="bg-dojo-black text-white px-5 py-4 flex items-center justify-between shrink-0">
-              <p className="text-sm font-bold">
-                Official Examination Result Sheet Preview (A4)
+            <div className="bg-dojo-black text-white px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-2 shrink-0">
+              <p className="text-xs sm:text-sm font-bold truncate">
+                Official Examination Result Sheet (A4)
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-2 bg-dojo-green hover:bg-green-700 text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 bg-dojo-green hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs font-bold cursor-pointer"
                 >
-                  <FaPrint /> Print / Save PDF
+                  <FaPrint /> <span className="hidden xs:inline sm:inline">Print / PDF</span>
                 </button>
                 <button
                   type="button"
@@ -444,7 +536,7 @@ export default function PublicGradingResultsPage() {
               </div>
             </div>
 
-            <div className="p-4 sm:p-6 overflow-y-auto">
+            <div className="p-2.5 sm:p-6 overflow-y-auto">
               <PrintableResultSheet
                 player={matchedPlayer}
                 results={matchedResults}

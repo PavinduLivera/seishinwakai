@@ -32,6 +32,7 @@ const STORAGE_KEYS = {
   CALENDAR: "swk_year_calendar_v1",
   AUTH: "swk_admin_demo_auth_v1",
   INSTRUCTOR_AUTH: "swk_instructor_demo_auth_v1",
+  STUDENT_AUTH: "swk_student_demo_auth_v1",
 } as const;
 
 export const INITIAL_CALENDAR_EVENTS: CalendarEvent[] = [
@@ -766,16 +767,25 @@ export function authenticateAdminPortal(
     return { error: "Please enter your Email / Instructor ID and Password." };
   }
 
-  // 1. Chief Instructor default admin account
+  // 1. Chief Instructor account (admin@seishinwakai.lk alias or SWK-INS-001)
   if (
-    (cleanId === "admin@seishinwakai.lk" ||
-      cleanId === "shihan@seishinwakai.lk" ||
-      cleanId === "swk-ins-001") &&
-    (cleanPass === "admin123" || cleanPass === "instructor123")
+    cleanId === "admin@seishinwakai.lk" ||
+    cleanId === "shihan@seishinwakai.lk" ||
+    cleanId === "swk-ins-001"
   ) {
     const chief = getInstructors().find(
       (i) => i.instructor_code.toUpperCase() === "SWK-INS-001"
     );
+    const storedChiefPass = chief?.password || "instructor123";
+    const isDefaultUntouched = storedChiefPass === "instructor123";
+    const passwordMatches =
+      cleanPass === storedChiefPass ||
+      (isDefaultUntouched && cleanPass === "admin123");
+
+    if (!passwordMatches) {
+      return { error: "Incorrect password. Please try again." };
+    }
+
     const chiefUser: DemoAdminUser = {
       email: chief?.email || "admin@seishinwakai.lk",
       name: chief?.name || "Shihan Samuel Chaminda Herath",
@@ -787,6 +797,7 @@ export function authenticateAdminPortal(
     };
     setDemoAdminUser(chiefUser);
     if (chief) setLoggedInInstructor(chief);
+    setLoggedInStudent(null);
     return { user: chiefUser };
   }
 
@@ -823,7 +834,181 @@ export function authenticateAdminPortal(
 
   setDemoAdminUser(sessionUser);
   setLoggedInInstructor(matched);
+  setLoggedInStudent(null);
   return { user: sessionUser };
+}
+
+// --- Password Reset Helpers (Chief Instructor & Branch Instructors) ---
+function normalizePhoneDigits(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length >= 9 ? digits.slice(-9) : digits;
+}
+
+export function verifyInstructorForPasswordReset(
+  identifier: string,
+  phone: string
+): { instructor?: InstructorAccount; error?: string } {
+  const cleanId = identifier.trim().toLowerCase();
+  const cleanPhone = normalizePhoneDigits(phone);
+
+  if (!cleanId || !cleanPhone) {
+    return {
+      error: "Please enter both your Email / Instructor ID and Phone Number.",
+    };
+  }
+
+  const instructors = getInstructors();
+  const matched =
+    cleanId === "admin@seishinwakai.lk"
+      ? instructors.find(
+          (i) => i.instructor_code.toUpperCase() === "SWK-INS-001"
+        )
+      : instructors.find(
+          (i) =>
+            i.email.toLowerCase() === cleanId ||
+            i.instructor_code.toLowerCase() === cleanId
+        );
+
+  if (!matched) {
+    return {
+      error:
+        "No account found with that Email or Instructor ID (e.g. SWK-INS-003).",
+    };
+  }
+
+  if (matched.status !== "active") {
+    return {
+      error:
+        "This account is inactive. Please contact the Chief Instructor for assistance.",
+    };
+  }
+
+  const storedPhone = normalizePhoneDigits(matched.phone || "");
+  if (!storedPhone || storedPhone !== cleanPhone) {
+    return {
+      error:
+        "Phone number does not match our registered instructor record.",
+    };
+  }
+
+  return { instructor: matched };
+}
+
+export function resetInstructorPassword(
+  instructorId: string,
+  newPassword: string
+): { instructor?: InstructorAccount; error?: string } {
+  const trimmed = newPassword.trim();
+  if (trimmed.length < 6) {
+    return { error: "New password must be at least 6 characters long." };
+  }
+
+  const list = getInstructors();
+  const target = list.find((i) => i.id === instructorId);
+  if (!target) {
+    return { error: "Instructor account not found." };
+  }
+
+  const updatedAccount: InstructorAccount = {
+    ...target,
+    password: trimmed,
+  };
+  const updatedList = list.map((i) =>
+    i.id === instructorId ? updatedAccount : i
+  );
+  writeStorage(STORAGE_KEYS.INSTRUCTORS, updatedList);
+  return { instructor: updatedAccount };
+}
+
+// --- Student Portal Auth (Membership No + Date of Birth) ---
+function normalizeDateInput(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return "";
+
+  // Already YYYY-MM-DD or YYYY/MM/DD
+  const ymd = trimmed.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (ymd) {
+    return `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmy = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  }
+
+  return trimmed;
+}
+
+export function getLoggedInStudent(): Player | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.STUDENT_AUTH);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { id?: string; reg_no?: string };
+    if (!saved?.id && !saved?.reg_no) return null;
+    const players = getPlayers();
+    return (
+      players.find(
+        (p) =>
+          (saved.id && p.id === saved.id) ||
+          (saved.reg_no && p.reg_no.toUpperCase() === saved.reg_no.toUpperCase())
+      ) ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function setLoggedInStudent(player: Player | null): void {
+  if (typeof window === "undefined") return;
+  if (!player) {
+    window.localStorage.removeItem(STORAGE_KEYS.STUDENT_AUTH);
+  } else {
+    window.localStorage.setItem(
+      STORAGE_KEYS.STUDENT_AUTH,
+      JSON.stringify({ id: player.id, reg_no: player.reg_no })
+    );
+  }
+}
+
+export function authenticateStudentPortal(
+  membershipNo: string,
+  birthday: string
+): { player?: Player; error?: string } {
+  const cleanReg = membershipNo.trim().toUpperCase();
+  const cleanDob = normalizeDateInput(birthday);
+
+  if (!cleanReg || !cleanDob) {
+    return {
+      error: "Please enter both your Membership Number and Date of Birth.",
+    };
+  }
+
+  const matched = getPlayers().find(
+    (p) => p.reg_no.trim().toUpperCase() === cleanReg
+  );
+
+  if (!matched) {
+    return {
+      error:
+        "Membership Number not found. Please check your Member ID (e.g. SWK-2026-001).",
+    };
+  }
+
+  const storedDob = normalizeDateInput(matched.dob || "");
+  if (!storedDob || storedDob !== cleanDob) {
+    return {
+      error:
+        "Date of Birth does not match our records. Please check and try again.",
+    };
+  }
+
+  // Isolate Student session from Staff/Admin session
+  setDemoAdminUser(null);
+  setLoggedInInstructor(null);
+  setLoggedInStudent(matched);
+  return { player: matched };
 }
 
 // --- Players CRUD ---

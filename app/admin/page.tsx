@@ -484,7 +484,7 @@ export default function AdminOverviewPage() {
                 </Link>
               </div>
 
-              <div className="flex items-center justify-between gap-4 my-2">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-5 sm:gap-4 my-2">
                 {/* Pure SVG Donut */}
                 <div className="relative h-36 w-36 shrink-0">
                   <svg viewBox="0 0 144 144" className="h-full w-full -rotate-90">
@@ -522,7 +522,7 @@ export default function AdminOverviewPage() {
                 </div>
 
                 {/* Legend */}
-                <div className="flex-1 space-y-2.5">
+                <div className="w-full sm:flex-1 space-y-2.5">
                   {beltSegments.map((seg) => (
                     <div
                       key={seg.label}
@@ -837,11 +837,11 @@ export default function AdminOverviewPage() {
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={tableDojoFilter}
               onChange={(e) => setTableDojoFilter(e.target.value)}
-              className="text-xs font-semibold text-zinc-700 bg-[#f4f6f8] border border-gray-200/80 rounded-full px-3.5 py-2 outline-none cursor-pointer"
+              className="flex-1 sm:flex-initial text-xs font-semibold text-zinc-700 bg-[#f4f6f8] border border-gray-200/80 rounded-full px-3.5 py-2 outline-none cursor-pointer"
             >
               <option value="all">All Dojos</option>
               {dojos.map((d) => (
@@ -852,14 +852,15 @@ export default function AdminOverviewPage() {
             </select>
             <Link
               href="/admin/players"
-              className="text-xs font-semibold text-dojo-green hover:underline px-2"
+              className="text-xs font-semibold text-dojo-green hover:underline px-2 shrink-0"
             >
               View All
             </Link>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="text-[11px] font-medium text-zinc-400 border-b border-gray-100">
@@ -977,6 +978,104 @@ export default function AdminOverviewPage() {
               })}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile Cards */}
+        <div className="md:hidden space-y-3">
+          {tablePlayers.slice(0, 6).map((player) => {
+            const filledBars = getBeltStepCount(player.current_belt);
+            const latestExam = getLatestGradingForPlayer(player.id);
+            const isBlackBelt = player.current_belt.includes("Black");
+            const initials = player.full_name
+              .split(" ")
+              .map((w) => w[0])
+              .slice(0, 2)
+              .join("")
+              .toUpperCase();
+
+            return (
+              <Link
+                key={player.id}
+                href="/admin/players"
+                className="block rounded-2xl border border-gray-100 bg-[#f8faf9] p-3.5 space-y-3 hover:border-gray-200 transition-colors"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="h-9 w-9 rounded-full bg-[#101311] text-white text-xs font-bold flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundImage:
+                          "radial-gradient(circle at 30% 30%, rgba(5, 156, 64, 0.7), transparent 75%)",
+                      }}
+                    >
+                      {initials}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-zinc-900 text-sm truncate">
+                        {player.full_name}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 font-mono">
+                        {player.reg_no}
+                      </p>
+                    </div>
+                  </div>
+                  {latestExam && (
+                    <span
+                      className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full shrink-0 ${
+                        latestExam.result === "merit"
+                          ? "bg-purple-100 text-purple-700"
+                          : latestExam.result === "pass"
+                          ? "bg-[#e3f7ea] text-[#047a32]"
+                          : latestExam.result === "fail"
+                          ? "bg-red-100 text-dojo-red"
+                          : "bg-amber-100 text-amber-700"
+                      }`}
+                    >
+                      {latestExam.result}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+                  <span className="inline-flex items-center gap-1 truncate">
+                    <FaBuilding className="text-dojo-green text-[10px] shrink-0" />
+                    <span className="truncate">{player.dojo_name}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 truncate">
+                    <FaUserTie className="text-[9px] shrink-0" />
+                    <span className="truncate">{player.sensei_name}</span>
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-200/70">
+                  <span
+                    className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${getBeltBadgeStyle(
+                      player.current_belt
+                    )}`}
+                  >
+                    {player.current_belt}
+                  </span>
+                  <div
+                    className="flex items-center gap-1"
+                    title={`Rank level ${filledBars} / 10`}
+                  >
+                    {Array.from({ length: 10 }, (_, i) => (
+                      <span
+                        key={i}
+                        className={`h-3.5 w-1.5 rounded-full ${
+                          i < filledBars
+                            ? isBlackBelt
+                              ? "bg-[#121212]"
+                              : "bg-dojo-green"
+                            : "bg-gray-200"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </div>
       {/* QR Scanner Modal for Dashboard Quick Lookup */}

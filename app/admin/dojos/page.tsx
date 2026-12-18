@@ -515,12 +515,12 @@ export default function AdminDojosPage() {
                   {form.sessions.map((session, idx) => (
                     <div
                       key={idx}
-                      className="grid grid-cols-12 gap-2 items-center bg-gray-50 p-2 rounded-xl border border-gray-200"
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-gray-50 p-2.5 sm:p-2 rounded-xl border border-gray-200"
                     >
                       <select
                         value={session.day}
                         onChange={(e) => updateSessionRow(idx, "day", e.target.value)}
-                        className="col-span-4 p-2 bg-white border border-gray-200 rounded-lg text-xs font-semibold outline-none"
+                        className="sm:col-span-4 w-full p-2 bg-white border border-gray-200 rounded-lg text-xs font-semibold outline-none"
                       >
                         {DAYS_OF_WEEK.map((day) => (
                           <option key={day} value={day}>
@@ -533,23 +533,25 @@ export default function AdminDojosPage() {
                         placeholder="4:00 PM - 6:00 PM"
                         value={session.time}
                         onChange={(e) => updateSessionRow(idx, "time", e.target.value)}
-                        className="col-span-4 p-2 bg-white border border-gray-200 rounded-lg text-xs outline-none"
+                        className="sm:col-span-4 w-full p-2 bg-white border border-gray-200 rounded-lg text-xs outline-none"
                       />
-                      <input
-                        type="text"
-                        placeholder="Focus (Kata)"
-                        value={session.focus}
-                        onChange={(e) => updateSessionRow(idx, "focus", e.target.value)}
-                        className="col-span-3 p-2 bg-white border border-gray-200 rounded-lg text-xs outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeSessionRow(idx)}
-                        className="col-span-1 p-2 text-red-500 hover:bg-red-50 rounded-lg flex items-center justify-center cursor-pointer"
-                        title="Remove session"
-                      >
-                        <FaTimes className="text-xs" />
-                      </button>
+                      <div className="flex items-center gap-2 sm:col-span-4">
+                        <input
+                          type="text"
+                          placeholder="Focus (Kata)"
+                          value={session.focus}
+                          onChange={(e) => updateSessionRow(idx, "focus", e.target.value)}
+                          className="flex-1 p-2 bg-white border border-gray-200 rounded-lg text-xs outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeSessionRow(idx)}
+                          className="p-2 text-red-500 hover:bg-red-50 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
+                          title="Remove session"
+                        >
+                          <FaTimes className="text-xs" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

@@ -29,6 +29,9 @@ import {
   FaShieldAlt,
   FaEye,
   FaShoppingCart,
+  FaCheckCircle,
+  FaArrowLeft,
+  FaKey,
 } from "react-icons/fa";
 import {
   DemoAdminUser,
@@ -38,13 +41,17 @@ import {
   getDemoAdminUser,
   getDojos,
   getGradingEvents,
+  getInstructors,
   getOrders,
   getPlayers,
   isChiefInstructor,
+  resetInstructorPassword,
   setDemoAdminUser,
   setLoggedInInstructor,
   resetAllDemoData,
+  verifyInstructorForPasswordReset,
 } from "@/lib/adminStore";
+import { InstructorAccount } from "@/lib/types";
 
 interface AdminNotificationItem {
   id: string;
@@ -96,6 +103,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [identifier, setIdentifier] = useState("admin@seishinwakai.lk");
   const [password, setPassword] = useState("admin123");
   const [loginError, setLoginError] = useState("");
+  const [loginNotice, setLoginNotice] = useState("");
+
+  // Forgot Password flow state
+  const [authView, setAuthView] = useState<"login" | "forgot-verify" | "forgot-reset">("login");
+  const [resetIdentifier, setResetIdentifier] = useState("");
+  const [resetPhone, setResetPhone] = useState("");
+  const [resetTarget, setResetTarget] = useState<InstructorAccount | null>(null);
+  const [generatedOtp, setGeneratedOtp] = useState("");
+  const [enteredOtp, setEnteredOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetError, setResetError] = useState("");
 
   const isChief = isChiefInstructor(user);
 
@@ -121,6 +140,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const currentUser = getDemoAdminUser();
     setUser(currentUser);
     setAuthChecked(true);
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("forgot") === "1" && !currentUser) {
+        setAuthView("forgot-verify");
+      }
+    }
 
     const refreshNotifications = () => {
       const activeUser = getDemoAdminUser();
@@ -289,6 +315,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError("");
+    setLoginNotice("");
     const res = authenticateAdminPortal(identifier, password);
     if (res.error || !res.user) {
       setLoginError(res.error || "Invalid credentials.");
@@ -300,13 +327,96 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   };
 
-  const handleQuickLogin = (id: string, pass: string) => {
+  const handleQuickLogin = (id: string, fallbackPass: string) => {
     setLoginError("");
-    const res = authenticateAdminPortal(id, pass);
+    setLoginNotice("");
+    const cleanId = id.trim().toLowerCase();
+    const matched =
+      cleanId === "admin@seishinwakai.lk"
+        ? getInstructors().find(
+            (i) => i.instructor_code.toUpperCase() === "SWK-INS-001"
+          )
+        : getInstructors().find(
+            (i) =>
+              i.email.toLowerCase() === cleanId ||
+              i.instructor_code.toLowerCase() === cleanId
+          );
+    const livePass = matched?.password || fallbackPass;
+    const res = authenticateAdminPortal(id, livePass);
     if (res.user) {
       setUser(res.user);
       router.push("/admin");
     }
+  };
+
+  const openForgotPassword = () => {
+    setAuthView("forgot-verify");
+    setResetIdentifier(identifier);
+    setResetPhone("");
+    setResetTarget(null);
+    setGeneratedOtp("");
+    setEnteredOtp("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setResetError("");
+    setLoginError("");
+    setLoginNotice("");
+  };
+
+  const handleVerifyResetIdentity = (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError("");
+    const res = verifyInstructorForPasswordReset(resetIdentifier, resetPhone);
+    if (res.error || !res.instructor) {
+      setResetError(res.error || "Unable to verify instructor account.");
+      return;
+    }
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    setResetTarget(res.instructor);
+    setGeneratedOtp(otp);
+    setEnteredOtp("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setAuthView("forgot-reset");
+  };
+
+  const handleCompletePasswordReset = (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError("");
+    if (!resetTarget) {
+      setResetError("Reset session expired. Please verify your details again.");
+      setAuthView("forgot-verify");
+      return;
+    }
+    if (enteredOtp.trim() !== generatedOtp) {
+      setResetError("Invalid verification code. Please check the 6-digit code.");
+      return;
+    }
+    if (newPassword.trim().length < 6) {
+      setResetError("New password must be at least 6 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setResetError("Passwords do not match.");
+      return;
+    }
+
+    const res = resetInstructorPassword(resetTarget.id, newPassword);
+    if (res.error || !res.instructor) {
+      setResetError(res.error || "Failed to update password.");
+      return;
+    }
+
+    setIdentifier(
+      resetTarget.instructor_code === "SWK-INS-001"
+        ? "admin@seishinwakai.lk"
+        : resetTarget.instructor_code
+    );
+    setPassword("");
+    setLoginNotice(
+      `Password updated for ${resetTarget.name}. Sign in with your new password.`
+    );
+    setAuthView("login");
   };
 
   const handleLogout = () => {
@@ -333,13 +443,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  // --- LOGIN GATE (Clean Minimal White Design) ---
+  // --- LOGIN GATE (Chief Instructor & Branch Instructors Only) ---
   if (!user) {
     return (
-      <div className="admin-modern min-h-screen bg-white flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-[390px] space-y-8">
+      <div className="admin-modern min-h-screen bg-white flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-[400px] bg-white border border-gray-200 rounded-2xl p-5 sm:p-8 shadow-[0_2px_14px_rgba(0,0,0,0.04)]">
           {/* Logo & Title */}
-          <div className="text-center space-y-3">
+          <div className="text-center space-y-3 mb-6">
             <div className="relative w-44 h-12 mx-auto">
               <Image
                 src="/seishinwakai-black.png"
@@ -350,18 +460,148 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               />
             </div>
             <div>
-              <h1 className="text-xl font-semibold text-zinc-950 tracking-tight">
-                Sign in to Dojo Portal
+              <h1
+                style={{
+                  fontFamily: "var(--font-geist-sans), Inter, sans-serif",
+                }}
+                className="text-xl font-semibold text-zinc-950 tracking-tight"
+              >
+                {authView === "login"
+                  ? "Admin & Instructor Login"
+                  : authView === "forgot-verify"
+                  ? "Reset Password"
+                  : "Create New Password"}
               </h1>
               <p className="text-xs text-zinc-500 mt-1">
-                Chief Instructor &amp; Branch Instructor Access
+                {authView === "login"
+                  ? "Chief Instructor & Branch Instructor Access"
+                  : authView === "forgot-verify"
+                  ? "Verify your account using Email / Instructor ID & Phone"
+                  : `Enter the 6-digit code & new password for ${resetTarget?.name || "your account"}`}
               </p>
             </div>
           </div>
 
-          {/* Clean Bordered Form Card */}
-          <div className="bg-white border border-gray-200 rounded-2xl p-6 sm:p-7 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-            <form onSubmit={handleLogin} className="space-y-4">
+          {authView === "login" && (
+            <>
+              {loginNotice && (
+                <div className="mb-4 flex items-start gap-2 bg-[#e3f7ea] border border-[#b9e8ca] text-[#047a32] text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                  <FaCheckCircle className="shrink-0 mt-0.5" />
+                  <span>{loginNotice}</span>
+                </div>
+              )}
+
+              {/* Instructor / Chief Login Form */}
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-zinc-600 mb-1.5">
+                    Email or Instructor ID
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    placeholder="admin@seishinwakai.lk or SWK-INS-003"
+                    className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm text-zinc-900 placeholder-gray-400"
+                    value={identifier}
+                    onChange={(e) => {
+                      setIdentifier(e.target.value);
+                      if (loginError) setLoginError("");
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-600">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={openForgotPassword}
+                      className="text-xs font-medium text-dojo-green hover:text-[#048436] hover:underline cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <input
+                    required
+                    type="password"
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm text-zinc-900 placeholder-gray-400"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (loginError) setLoginError("");
+                    }}
+                  />
+                </div>
+
+                {loginError && (
+                  <p className="text-dojo-red text-xs font-medium text-center bg-red-50 py-2 px-3 rounded-xl border border-red-100">
+                    {loginError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full bg-dojo-green hover:bg-[#048436] text-white font-semibold text-sm py-2.5 rounded-xl transition-colors cursor-pointer"
+                >
+                  Sign In
+                </button>
+              </form>
+
+              {/* Subtle Quick Demo Role Switch */}
+              <div className="mt-6 pt-5 border-t border-gray-100 space-y-2.5">
+                <p className="text-[11px] font-medium text-zinc-400 text-center">
+                  Quick Demo Access
+                </p>
+                <div className="grid grid-cols-1 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleQuickLogin("admin@seishinwakai.lk", "admin123")
+                    }
+                    className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FaShieldAlt className="text-dojo-green text-[11px]" />
+                      Chief Instructor
+                    </span>
+                    <span className="text-[10px] text-zinc-400">Full Access</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleQuickLogin("SWK-INS-003", "instructor123")
+                    }
+                    className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FaUserTie className="text-zinc-500 text-[11px]" />
+                      Sensei Pavindu (SWK-INS-003)
+                    </span>
+                    <span className="text-[10px] text-zinc-400">Moratuwa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleQuickLogin("SWK-INS-004", "instructor123")
+                    }
+                    className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FaUserTie className="text-zinc-500 text-[11px]" />
+                      Sensei Tharidu (SWK-INS-004)
+                    </span>
+                    <span className="text-[10px] text-zinc-400">Dehiwala</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {authView === "forgot-verify" && (
+            <form onSubmit={handleVerifyResetIdentity} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-zinc-600 mb-1.5">
                   Email or Instructor ID
@@ -371,34 +611,34 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   type="text"
                   placeholder="admin@seishinwakai.lk or SWK-INS-003"
                   className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm text-zinc-900 placeholder-gray-400"
-                  value={identifier}
+                  value={resetIdentifier}
                   onChange={(e) => {
-                    setIdentifier(e.target.value);
-                    if (loginError) setLoginError("");
+                    setResetIdentifier(e.target.value);
+                    if (resetError) setResetError("");
                   }}
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-zinc-600 mb-1.5">
-                  Password
+                  Registered Phone Number
                 </label>
                 <input
                   required
-                  type="password"
-                  placeholder="••••••••"
+                  type="tel"
+                  placeholder="e.g. 0779188042 or 0766059600"
                   className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm text-zinc-900 placeholder-gray-400"
-                  value={password}
+                  value={resetPhone}
                   onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (loginError) setLoginError("");
+                    setResetPhone(e.target.value);
+                    if (resetError) setResetError("");
                   }}
                 />
               </div>
 
-              {loginError && (
+              {resetError && (
                 <p className="text-dojo-red text-xs font-medium text-center bg-red-50 py-2 px-3 rounded-xl border border-red-100">
-                  {loginError}
+                  {resetError}
                 </p>
               )}
 
@@ -406,60 +646,121 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 type="submit"
                 className="w-full bg-dojo-green hover:bg-[#048436] text-white font-semibold text-sm py-2.5 rounded-xl transition-colors cursor-pointer"
               >
-                Sign In
+                Send Verification Code
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthView("login");
+                  setResetError("");
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 py-1.5 cursor-pointer"
+              >
+                <FaArrowLeft className="text-[10px]" /> Back to Sign In
               </button>
             </form>
+          )}
 
-            {/* Subtle Quick Demo Role Switch */}
-            <div className="mt-6 pt-5 border-t border-gray-100 space-y-2.5">
-              <p className="text-[11px] font-medium text-zinc-400 text-center">
-                Quick Demo Access
-              </p>
-              <div className="grid grid-cols-1 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleQuickLogin("admin@seishinwakai.lk", "admin123")
-                  }
-                  className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  <span className="flex items-center gap-2">
-                    <FaShieldAlt className="text-dojo-green text-[11px]" />
-                    Chief Instructor
-                  </span>
-                  <span className="text-[10px] text-zinc-400">Full Access</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleQuickLogin("SWK-INS-003", "instructor123")
-                  }
-                  className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  <span className="flex items-center gap-2">
-                    <FaUserTie className="text-zinc-500 text-[11px]" />
-                    Sensei Pavindu (SWK-INS-003)
-                  </span>
-                  <span className="text-[10px] text-zinc-400">Moratuwa</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleQuickLogin("SWK-INS-004", "instructor123")
-                  }
-                  className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  <span className="flex items-center gap-2">
-                    <FaUserTie className="text-zinc-500 text-[11px]" />
-                    Sensei Tharidu (SWK-INS-004)
-                  </span>
-                  <span className="text-[10px] text-zinc-400">Dehiwala</span>
-                </button>
+          {authView === "forgot-reset" && (
+            <form onSubmit={handleCompletePasswordReset} className="space-y-4">
+              {/* Demo Mode Verification Code Notice */}
+              <div className="bg-[#f8f9fb] border border-gray-200 rounded-xl p-3 text-center space-y-1">
+                <p className="text-[11px] font-medium text-zinc-500 flex items-center justify-center gap-1.5">
+                  <FaKey className="text-dojo-green text-[10px]" />
+                  Verification Code Sent (Demo Mode)
+                </p>
+                <p className="font-mono text-lg font-bold tracking-[0.25em] text-zinc-950">
+                  {generatedOtp}
+                </p>
+                <p className="text-[10px] text-zinc-400">
+                  Account: {resetTarget?.instructor_code} • {resetTarget?.email}
+                </p>
               </div>
-            </div>
-          </div>
 
-          <div className="text-center">
+              <div>
+                <label className="block text-xs font-medium text-zinc-600 mb-1.5">
+                  6-Digit Verification Code
+                </label>
+                <input
+                  required
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="Enter 6-digit code"
+                  className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm font-mono tracking-widest text-zinc-900 placeholder-gray-400"
+                  value={enteredOtp}
+                  onChange={(e) => {
+                    setEnteredOtp(e.target.value);
+                    if (resetError) setResetError("");
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-600 mb-1.5">
+                  New Password (min 6 characters)
+                </label>
+                <input
+                  required
+                  minLength={6}
+                  type="password"
+                  placeholder="Enter new password"
+                  className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm text-zinc-900 placeholder-gray-400"
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (resetError) setResetError("");
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-600 mb-1.5">
+                  Confirm New Password
+                </label>
+                <input
+                  required
+                  minLength={6}
+                  type="password"
+                  placeholder="Re-enter new password"
+                  className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm text-zinc-900 placeholder-gray-400"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (resetError) setResetError("");
+                  }}
+                />
+              </div>
+
+              {resetError && (
+                <p className="text-dojo-red text-xs font-medium text-center bg-red-50 py-2 px-3 rounded-xl border border-red-100">
+                  {resetError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="w-full bg-dojo-green hover:bg-[#048436] text-white font-semibold text-sm py-2.5 rounded-xl transition-colors cursor-pointer"
+              >
+                Update Password
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthView("forgot-verify");
+                  setResetError("");
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 py-1.5 cursor-pointer"
+              >
+                <FaArrowLeft className="text-[10px]" /> Change Account
+              </button>
+            </form>
+          )}
+
+          {/* Back to Website Link inside Box */}
+          <div className="mt-5 pt-4 border-t border-gray-100 text-center">
             <Link
               href="/"
               className="text-xs font-medium text-zinc-400 hover:text-zinc-900 transition-colors"
@@ -685,7 +986,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
               {/* Quick Jump Search Results Dropdown */}
               {searchFocused && globalSearch.trim() && (
-                <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50 overflow-hidden">
+                <div className="fixed inset-x-3 top-20 sm:absolute sm:inset-x-0 sm:top-auto sm:mt-2 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 z-50 overflow-hidden">
                   {searchResults.length === 0 ? (
                     <p className="px-4 py-3 text-xs text-zinc-400">
                       No matches for &ldquo;{globalSearch}&rdquo;
@@ -764,7 +1065,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2.5 w-80 sm:w-96 bg-white rounded-3xl shadow-2xl border border-gray-200/80 overflow-hidden z-50">
+                <div className="fixed inset-x-3 top-20 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2.5 sm:w-96 bg-white rounded-3xl shadow-2xl border border-gray-200/80 overflow-hidden z-50">
                   <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-[#f8f9fb]">
                     <div>
                       <p className="text-sm font-semibold text-zinc-950">
@@ -858,7 +1159,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
 
             {/* User Profile Pill */}
-            <div className="flex items-center gap-2.5 bg-white rounded-full border border-gray-200/80 shadow-xs pl-1.5 pr-3.5 py-1">
+            <div className="flex items-center gap-2.5 bg-white rounded-full border border-gray-200/80 shadow-xs p-1 sm:pl-1.5 sm:pr-3.5 sm:py-1 shrink-0">
               <div className="h-8 w-8 rounded-full bg-[#101311] text-white font-bold text-xs flex items-center justify-center shrink-0 ring-2 ring-[#e3f7ea]">
                 {initials}
               </div>

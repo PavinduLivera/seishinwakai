@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   FaShoppingCart,
   FaPlus,
@@ -15,18 +16,17 @@ import {
   FaUserGraduate,
   FaCheckCircle,
   FaSignOutAlt,
-  FaLock,
-  FaExclamationCircle,
 } from "react-icons/fa";
 import { IoMdClose } from "react-icons/io";
 import {
-  authenticateInstructor,
   getDemoAdminUser,
   getInstructors,
   getLoggedInInstructor,
+  getLoggedInStudent,
   getPlayers,
   getStoreProducts,
   saveOrder,
+  setDemoAdminUser,
   setLoggedInInstructor,
 } from "@/lib/adminStore";
 import {
@@ -54,15 +54,9 @@ export default function StorePage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [instructors, setInstructors] = useState<InstructorAccount[]>([]);
 
-  // Logged-in Instructor Account (persisted in localStorage)
+  // Logged-in Instructor Account (auto-synced from /admin Instructor login)
   const [loggedInInstructor, setLoggedInInstructorState] =
     useState<InstructorAccount | null>(null);
-
-  // Instructor Login Modal state
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [loginIdentifier, setLoginIdentifier] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-  const [loginError, setLoginError] = useState("");
 
   // Cart & Storefront state
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -80,10 +74,8 @@ export default function StorePage() {
   const [playerVerifyError, setPlayerVerifyError] = useState("");
   const [contactNumber, setContactNumber] = useState("");
 
-  // QR Scanner context: either logging in an Instructor OR identifying a Student during checkout
-  const [scannerMode, setScannerMode] = useState<"instructor" | "player" | null>(
-    null
-  );
+  // Student Member QR Scanner during checkout
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [lastOrderBanner, setLastOrderBanner] = useState<string>("");
 
   useEffect(() => {
@@ -93,21 +85,33 @@ export default function StorePage() {
       setPlayers(getPlayers());
       setInstructors(liveInstructors);
 
-      let activeInstructor = getLoggedInInstructor();
-      if (!activeInstructor) {
-        const portalUser = getDemoAdminUser();
-        if (portalUser?.instructor_id || portalUser?.instructor_code) {
-          activeInstructor =
-            liveInstructors.find(
-              (ins) =>
-                ins.id === portalUser.instructor_id ||
-                ins.instructor_code === portalUser.instructor_code
-            ) ?? null;
-        }
+      // Automatically detect active Instructor session from /admin login
+      const portalUser = getDemoAdminUser();
+      let activeInstructor: InstructorAccount | null = null;
+      if (portalUser?.instructor_id || portalUser?.instructor_code) {
+        activeInstructor =
+          liveInstructors.find(
+            (ins) =>
+              ins.id === portalUser.instructor_id ||
+              ins.instructor_code === portalUser.instructor_code
+          ) ?? null;
       }
+      if (!activeInstructor) {
+        activeInstructor = getLoggedInInstructor();
+      }
+
       if (activeInstructor) {
         setLoggedInInstructorState(activeInstructor);
         setContactNumber((prev) => prev || activeInstructor!.phone);
+      } else {
+        setLoggedInInstructorState(null);
+        // If a student is logged in via /portal, pre-fill checkout identity conveniently
+        const loggedStudent = getLoggedInStudent();
+        if (loggedStudent) {
+          setVerifiedPlayer((prev) => prev || loggedStudent);
+          setMemberNoInput((prev) => prev || loggedStudent.reg_no);
+          setContactNumber((prev) => prev || loggedStudent.phone);
+        }
       }
     };
     syncStore();
@@ -117,27 +121,8 @@ export default function StorePage() {
 
   const isInstructorMode = loggedInInstructor !== null;
 
-  // --- Instructor Account Login / Logout ---
-  const handleInstructorLoginSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError("");
-    const { instructor, error } = authenticateInstructor(
-      loginIdentifier,
-      loginPassword
-    );
-    if (error || !instructor) {
-      setLoginError(error || "Invalid credentials.");
-      return;
-    }
-    setLoggedInInstructorState(instructor);
-    setVerifiedPlayer(null);
-    setContactNumber(instructor.phone);
-    setLoginModalOpen(false);
-    setLoginIdentifier("");
-    setLoginPassword("");
-  };
-
   const handleInstructorLogout = () => {
+    setDemoAdminUser(null);
     setLoggedInInstructor(null);
     setLoggedInInstructorState(null);
     setContactNumber(verifiedPlayer?.phone || "");
@@ -159,7 +144,7 @@ export default function StorePage() {
     }
     if (buyer.type === "instructor") {
       setPlayerVerifyError(
-        "That is an Instructor ID. Please use 'Instructor Login' at the top of the store to log in with your Instructor account."
+        "That is an Instructor ID. Please sign in to your Instructor account via the Instructor Portal (/admin) to unlock Instructor Prices."
       );
       return;
     }
@@ -170,34 +155,9 @@ export default function StorePage() {
   };
 
   const handleQrScanned = (decodedText: string) => {
-    const mode = scannerMode;
-    setScannerMode(null);
-
-    if (mode === "instructor") {
-      const { buyer, error } = resolveStoreBuyerIdentity(
-        decodedText,
-        players,
-        instructors
-      );
-      if (error || !buyer || buyer.type !== "instructor") {
-        setLoginError(
-          error || "That QR code is not a valid active Instructor QR ID."
-        );
-        return;
-      }
-      setLoggedInInstructor(buyer.instructor);
-      setLoggedInInstructorState(buyer.instructor);
-      setVerifiedPlayer(null);
-      setContactNumber(buyer.instructor.phone);
-      setLoginModalOpen(false);
-      setLoginError("");
-      return;
-    }
-
-    if (mode === "player") {
-      setMemberNoInput(decodedText);
-      handleVerifyPlayer(decodedText);
-    }
+    setScannerOpen(false);
+    setMemberNoInput(decodedText);
+    handleVerifyPlayer(decodedText);
   };
 
   // --- Products & Cart ---
@@ -397,18 +357,18 @@ export default function StorePage() {
   return (
     <div className="min-h-screen bg-gray-50 pb-20 pt-24">
       {/* Header & Controls */}
-      <div className="max-w-7xl mx-auto px-6 mb-10 space-y-5">
-        <div className="flex flex-col md:flex-row md:justify-between md:items-end gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-8 sm:mb-10 space-y-5">
+        <div className="flex flex-col md:flex-row md:justify-between md:items-end gap-5 sm:gap-6">
           <div>
-            <h4 className="text-red-600 font-black uppercase tracking-[0.4em] text-[10px] mb-3">
+            <h4 className="text-red-600 font-black uppercase tracking-[0.4em] text-[10px] mb-2 sm:mb-3">
               Official Gear
             </h4>
-            <h1 className="text-4xl md:text-5xl font-black text-black uppercase italic tracking-tighter">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-black uppercase italic tracking-tighter">
               Dojo <span className="text-green-600">Store</span>
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+          <div className="flex items-center gap-3 w-full md:w-auto">
             {/* Search */}
             <div className="relative flex-1 md:w-72 md:flex-none">
               <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
@@ -423,29 +383,15 @@ export default function StorePage() {
               />
             </div>
 
-            {/* Subtle Instructor Login Button (hidden once logged in) */}
-            {!isInstructorMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginError("");
-                  setLoginModalOpen(true);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-full border border-gray-200 bg-white hover:border-zinc-900 text-zinc-700 hover:text-black text-xs font-bold transition-all cursor-pointer shrink-0"
-              >
-                <FaUserTie className="text-zinc-500" /> Instructor Login
-              </button>
-            )}
-
             {/* Cart Icon */}
             <button
               onClick={() => {
                 setIsCartOpen(true);
                 setCheckoutStep("cart");
               }}
-              className="relative bg-zinc-900 text-white p-4 rounded-full shadow-xl hover:bg-red-600 transition-all active:scale-95 shrink-0 cursor-pointer"
+              className="relative bg-zinc-900 text-white p-3.5 sm:p-4 rounded-full shadow-xl hover:bg-red-600 transition-all active:scale-95 shrink-0 cursor-pointer"
             >
-              <FaShoppingCart className="text-xl" />
+              <FaShoppingCart className="text-lg sm:text-xl" />
               {cartCount > 0 && (
                 <span className="absolute -top-2 -right-2 bg-red-600 text-white text-[10px] font-bold h-6 w-6 flex items-center justify-center rounded-full border-2 border-white shadow-sm">
                   {cartCount}
@@ -455,7 +401,7 @@ export default function StorePage() {
           </div>
         </div>
 
-        {/* Slim Logged-in Instructor Account Bar (ONLY shown when an Instructor is logged in) */}
+        {/* Slim Logged-in Instructor Account Bar (ONLY shown automatically when signed in via /admin) */}
         {loggedInInstructor && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-dojo-black text-white px-5 py-3.5 rounded-2xl shadow-md border border-zinc-800">
             <div className="flex items-center gap-3">
@@ -465,7 +411,7 @@ export default function StorePage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-zinc-950 px-2 py-0.5 rounded-full">
-                    Instructor Account
+                    Instructor Pricing Active
                   </span>
                   <span className="font-mono text-xs text-zinc-300 font-bold">
                     {loggedInInstructor.instructor_code}
@@ -480,13 +426,21 @@ export default function StorePage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleInstructorLogout}
-              className="inline-flex items-center justify-center gap-2 bg-zinc-800 hover:bg-red-600 text-zinc-200 hover:text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors self-start sm:self-center"
-            >
-              <FaSignOutAlt /> Logout
-            </button>
+            <div className="flex items-center gap-2 self-start sm:self-center">
+              <Link
+                href="/admin"
+                className="inline-flex items-center justify-center gap-1.5 bg-white/10 hover:bg-white/20 text-white px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors"
+              >
+                Portal
+              </Link>
+              <button
+                type="button"
+                onClick={handleInstructorLogout}
+                className="inline-flex items-center justify-center gap-2 bg-zinc-800 hover:bg-red-600 text-zinc-200 hover:text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                <FaSignOutAlt /> Logout
+              </button>
+            </div>
           </div>
         )}
 
@@ -508,7 +462,7 @@ export default function StorePage() {
       </div>
 
       {/* Products Grid */}
-      <div className="max-w-7xl mx-auto px-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
         {filteredProducts.length === 0 ? (
           <div className="text-center py-20 text-gray-400">
             <FaSearch className="text-4xl mx-auto mb-4 opacity-50" />
@@ -641,116 +595,6 @@ export default function StorePage() {
           </div>
         )}
       </div>
-
-      {/* ========================================== */}
-      {/* INSTRUCTOR ACCOUNT LOGIN MODAL             */}
-      {/* ========================================== */}
-      {loginModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
-            <div className="bg-dojo-black text-white p-5 flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-black uppercase italic flex items-center gap-2">
-                  <FaUserTie className="text-amber-400" /> Instructor{" "}
-                  <span className="text-amber-400">Login</span>
-                </h2>
-                <p className="text-[11px] text-zinc-400 mt-0.5">
-                  Sign in to view Instructor Prices &amp; Official Selling Prices.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLoginModalOpen(false)}
-                className="p-2 hover:bg-white/10 rounded-full text-white cursor-pointer"
-              >
-                <IoMdClose className="text-xl" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleInstructorLoginSubmit}
-              className="p-6 space-y-4 text-sm"
-            >
-              <div>
-                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                  Instructor ID or Email *
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={loginIdentifier}
-                  onChange={(e) => {
-                    setLoginIdentifier(e.target.value);
-                    setLoginError("");
-                  }}
-                  placeholder="e.g. SWK-INS-003 or pavindu@seishinwakai.lk"
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl font-semibold outline-none focus:border-zinc-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                  Password *
-                </label>
-                <input
-                  required
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => {
-                    setLoginPassword(e.target.value);
-                    setLoginError("");
-                  }}
-                  placeholder="Enter your password"
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl font-semibold outline-none focus:border-zinc-900"
-                />
-              </div>
-
-              {loginError && (
-                <p className="flex items-center gap-2 text-xs font-bold text-red-600 bg-red-50 border border-red-200 p-3 rounded-xl">
-                  <FaExclamationCircle className="shrink-0" /> {loginError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                className="w-full bg-dojo-black hover:bg-black text-white font-black text-xs uppercase tracking-widest py-3.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
-              >
-                <FaLock className="text-amber-400" /> Sign In as Instructor
-              </button>
-
-              <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-gray-200" />
-                <span className="shrink mx-3 text-[10px] font-bold uppercase text-gray-400">
-                  or
-                </span>
-                <div className="flex-grow border-t border-gray-200" />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setScannerMode("instructor")}
-                className="w-full bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs uppercase tracking-wider py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
-              >
-                <FaQrcode className="text-sm" /> Login with Instructor QR
-              </button>
-
-              {/* Demo Credentials Hint */}
-              <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 text-[11px] text-gray-500 space-y-1">
-                <p className="font-bold text-zinc-700 uppercase text-[10px]">
-                  Demo Instructor Login:
-                </p>
-                <p className="font-mono">
-                  ID: <strong className="text-zinc-900">SWK-INS-003</strong> (or{" "}
-                  <strong className="text-zinc-900">SWK-INS-001</strong>)
-                </p>
-                <p className="font-mono">
-                  Password: <strong className="text-zinc-900">instructor123</strong>
-                </p>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* ========================================== */}
       {/* OVERLAY & CART / CHECKOUT DRAWER           */}
@@ -953,7 +797,7 @@ export default function StorePage() {
 
                         <button
                           type="button"
-                          onClick={() => setScannerMode("player")}
+                          onClick={() => setScannerOpen(true)}
                           className="w-full py-3 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors"
                         >
                           <FaQrcode className="text-dojo-green text-sm" /> Scan
@@ -1095,21 +939,13 @@ export default function StorePage() {
         </div>
       )}
 
-      {/* QR Scanner Modal */}
-      {scannerMode && (
+      {/* Student Member QR Scanner Modal */}
+      {scannerOpen && (
         <QrScannerModal
-          title={
-            scannerMode === "instructor"
-              ? "Scan Instructor QR ID"
-              : "Scan Student Member QR"
-          }
-          subtitle={
-            scannerMode === "instructor"
-              ? "Scan your Instructor QR card to sign into your Instructor Account."
-              : "Scan the student's Member QR card to auto-fill checkout details."
-          }
+          title="Scan Student Member QR"
+          subtitle="Scan the student's Member QR card to auto-fill checkout details."
           onScanSuccess={handleQrScanned}
-          onClose={() => setScannerMode(null)}
+          onClose={() => setScannerOpen(false)}
         />
       )}
     </div>

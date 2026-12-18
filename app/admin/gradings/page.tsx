@@ -631,19 +631,19 @@ export default function AdminGradingsPage() {
                   </div>
 
                   {isChief && (
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                       <button
                         onClick={() => {
                           setImportNotice("");
                           setImportModalOpen(true);
                         }}
-                        className="inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
                       >
                         <FaFileExcel className="text-dojo-green" /> Import Excel
                       </button>
                       <button
                         onClick={openAddCandidate}
-                        className="inline-flex items-center justify-center gap-2 bg-dojo-green hover:bg-green-700 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 bg-dojo-green hover:bg-green-700 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
                       >
                         <FaUserPlus /> Add Candidate
                       </button>
@@ -726,7 +726,7 @@ export default function AdminGradingsPage() {
                 </select>
               </div>
 
-              {/* Candidates Results Table */}
+              {/* Candidates Results Table / Mobile Cards */}
               {filteredResults.length === 0 ? (
                 <div className="bg-white p-14 rounded-2xl border border-gray-100 text-center text-gray-400 text-sm font-medium">
                   {isChief
@@ -734,117 +734,212 @@ export default function AdminGradingsPage() {
                     : `No candidates from ${currentUser?.dojo_name || "your branch"} found in this grading event.`}
                 </div>
               ) : (
-                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-gray-50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
-                          <th className="p-3.5">Candidate</th>
-                          <th className="p-3.5">Belt Progression</th>
-                          <th className="p-3.5">Result</th>
-                          {isChief && (
-                            <th className="p-3.5 text-center">Quick Grade / Edit</th>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 text-sm">
-                        {filteredResults.map((res) => (
-                          <tr key={res.id} className="hover:bg-gray-50/70">
-                            <td className="p-3.5">
-                              <div className="font-bold text-zinc-900">
-                                {res.player_name}
-                              </div>
-                              <div className="text-[11px] text-gray-500 font-mono">
-                                {res.reg_no} •{" "}
-                                <span className="font-sans">{res.dojo_name}</span>
-                              </div>
-                              {res.certificate_no && (
-                                <div className="text-[10px] font-mono text-dojo-green font-bold mt-0.5">
-                                  Cert: {res.certificate_no}
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="p-3.5">
-                              <div className="flex flex-col gap-1">
-                                <span className="text-[11px] text-gray-400">
-                                  From: {res.previous_belt}
-                                </span>
-                                <span
-                                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full w-fit ${getBeltBadgeStyle(
-                                    res.applied_belt
-                                  )}`}
-                                >
-                                  Target: {res.applied_belt}
-                                </span>
-                              </div>
-                            </td>
-
-                            <td className="p-3.5">
-                              <span
-                                className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
-                                  res.result === "merit"
-                                    ? "bg-purple-100 text-purple-700"
-                                    : res.result === "pass"
-                                    ? "bg-green-100 text-green-700"
-                                    : res.result === "fail"
-                                    ? "bg-red-100 text-red-700"
-                                    : res.result === "absent"
-                                    ? "bg-gray-200 text-gray-600"
-                                    : "bg-amber-100 text-amber-700"
-                                }`}
-                              >
-                                {res.result}
-                              </span>
-                            </td>
-
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden md:block bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-gray-50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
+                            <th className="p-3.5">Candidate</th>
+                            <th className="p-3.5">Belt Progression</th>
+                            <th className="p-3.5">Result</th>
                             {isChief && (
-                              <td className="p-3.5">
-                                <div className="flex items-center justify-center gap-1">
-                                  <button
-                                    onClick={() => quickMarkResult(res, "pass")}
-                                    title="Mark Pass (Auto-promote belt)"
-                                    className="p-2 bg-green-50 text-green-600 hover:bg-green-600 hover:text-white rounded-lg transition-colors cursor-pointer"
-                                  >
-                                    <FaCheck className="text-xs" />
-                                  </button>
-                                  <button
-                                    onClick={() => quickMarkResult(res, "merit")}
-                                    title="Mark Merit Pass (Auto-promote belt)"
-                                    className="p-2 bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white rounded-lg transition-colors cursor-pointer"
-                                  >
-                                    <FaStar className="text-xs" />
-                                  </button>
-                                  <button
-                                    onClick={() => quickMarkResult(res, "fail")}
-                                    title="Mark Fail"
-                                    className="p-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer"
-                                  >
-                                    <FaTimes className="text-xs" />
-                                  </button>
-                                  <button
-                                    onClick={() => openEditResult(res)}
-                                    title="Edit Remarks & Certificate"
-                                    className="p-2 bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white rounded-lg transition-colors cursor-pointer"
-                                  >
-                                    <FaEdit className="text-xs" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleDeleteResult(res)}
-                                    title="Remove Candidate"
-                                    className="p-2 bg-gray-50 text-gray-400 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer"
-                                  >
-                                    <FaTrash className="text-xs" />
-                                  </button>
-                                </div>
-                              </td>
+                              <th className="p-3.5 text-center">Quick Grade / Edit</th>
                             )}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 text-sm">
+                          {filteredResults.map((res) => (
+                            <tr key={res.id} className="hover:bg-gray-50/70">
+                              <td className="p-3.5">
+                                <div className="font-bold text-zinc-900">
+                                  {res.player_name}
+                                </div>
+                                <div className="text-[11px] text-gray-500 font-mono">
+                                  {res.reg_no} •{" "}
+                                  <span className="font-sans">{res.dojo_name}</span>
+                                </div>
+                                {res.certificate_no && (
+                                  <div className="text-[10px] font-mono text-dojo-green font-bold mt-0.5">
+                                    Cert: {res.certificate_no}
+                                  </div>
+                                )}
+                              </td>
+
+                              <td className="p-3.5">
+                                <div className="flex flex-col gap-1">
+                                  <span className="text-[11px] text-gray-400">
+                                    From: {res.previous_belt}
+                                  </span>
+                                  <span
+                                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full w-fit ${getBeltBadgeStyle(
+                                      res.applied_belt
+                                    )}`}
+                                  >
+                                    Target: {res.applied_belt}
+                                  </span>
+                                </div>
+                              </td>
+
+                              <td className="p-3.5">
+                                <span
+                                  className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
+                                    res.result === "merit"
+                                      ? "bg-purple-100 text-purple-700"
+                                      : res.result === "pass"
+                                      ? "bg-green-100 text-green-700"
+                                      : res.result === "fail"
+                                      ? "bg-red-100 text-red-700"
+                                      : res.result === "absent"
+                                      ? "bg-gray-200 text-gray-600"
+                                      : "bg-amber-100 text-amber-700"
+                                  }`}
+                                >
+                                  {res.result}
+                                </span>
+                              </td>
+
+                              {isChief && (
+                                <td className="p-3.5">
+                                  <div className="flex items-center justify-center gap-1">
+                                    <button
+                                      onClick={() => quickMarkResult(res, "pass")}
+                                      title="Mark Pass (Auto-promote belt)"
+                                      className="p-2 bg-green-50 text-green-600 hover:bg-green-600 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                    >
+                                      <FaCheck className="text-xs" />
+                                    </button>
+                                    <button
+                                      onClick={() => quickMarkResult(res, "merit")}
+                                      title="Mark Merit Pass (Auto-promote belt)"
+                                      className="p-2 bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                    >
+                                      <FaStar className="text-xs" />
+                                    </button>
+                                    <button
+                                      onClick={() => quickMarkResult(res, "fail")}
+                                      title="Mark Fail"
+                                      className="p-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                    >
+                                      <FaTimes className="text-xs" />
+                                    </button>
+                                    <button
+                                      onClick={() => openEditResult(res)}
+                                      title="Edit Remarks & Certificate"
+                                      className="p-2 bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                    >
+                                      <FaEdit className="text-xs" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteResult(res)}
+                                      title="Remove Candidate"
+                                      className="p-2 bg-gray-50 text-gray-400 hover:bg-red-600 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                    >
+                                      <FaTrash className="text-xs" />
+                                    </button>
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
+
+                  {/* Mobile Cards */}
+                  <div className="md:hidden space-y-3">
+                    {filteredResults.map((res) => (
+                      <div
+                        key={res.id}
+                        className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-zinc-900 text-sm">
+                              {res.player_name}
+                            </p>
+                            <p className="text-[11px] text-gray-500 font-mono">
+                              {res.reg_no} •{" "}
+                              <span className="font-sans">{res.dojo_name}</span>
+                            </p>
+                            {res.certificate_no && (
+                              <p className="text-[10px] font-mono text-dojo-green font-bold mt-0.5">
+                                Cert: {res.certificate_no}
+                              </p>
+                            )}
+                          </div>
+                          <span
+                            className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0 ${
+                              res.result === "merit"
+                                ? "bg-purple-100 text-purple-700"
+                                : res.result === "pass"
+                                ? "bg-green-100 text-green-700"
+                                : res.result === "fail"
+                                ? "bg-red-100 text-red-700"
+                                : res.result === "absent"
+                                ? "bg-gray-200 text-gray-600"
+                                : "bg-amber-100 text-amber-700"
+                            }`}
+                          >
+                            {res.result}
+                          </span>
+                        </div>
+
+                        <div className="bg-gray-50 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-gray-500">
+                            From: <strong className="text-zinc-700">{res.previous_belt}</strong>
+                          </span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${getBeltBadgeStyle(
+                              res.applied_belt
+                            )}`}
+                          >
+                            Target: {res.applied_belt}
+                          </span>
+                        </div>
+
+                        {isChief && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100">
+                            <button
+                              onClick={() => quickMarkResult(res, "pass")}
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-green-50 text-green-700 hover:bg-green-600 hover:text-white rounded-xl text-[11px] font-bold transition-colors cursor-pointer"
+                            >
+                              <FaCheck className="text-[10px]" /> Pass
+                            </button>
+                            <button
+                              onClick={() => quickMarkResult(res, "merit")}
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-purple-50 text-purple-700 hover:bg-purple-600 hover:text-white rounded-xl text-[11px] font-bold transition-colors cursor-pointer"
+                            >
+                              <FaStar className="text-[10px]" /> Merit
+                            </button>
+                            <button
+                              onClick={() => quickMarkResult(res, "fail")}
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white rounded-xl text-[11px] font-bold transition-colors cursor-pointer"
+                            >
+                              <FaTimes className="text-[10px]" /> Fail
+                            </button>
+                            <button
+                              onClick={() => openEditResult(res)}
+                              title="Edit Remarks & Certificate"
+                              className="p-2.5 bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white rounded-xl transition-colors cursor-pointer"
+                            >
+                              <FaEdit className="text-xs" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteResult(res)}
+                              title="Remove Candidate"
+                              className="p-2.5 bg-gray-50 text-gray-400 hover:bg-red-600 hover:text-white rounded-xl transition-colors cursor-pointer"
+                            >
+                              <FaTrash className="text-xs" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </>
           )}
