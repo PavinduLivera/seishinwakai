@@ -287,36 +287,50 @@ export default function PrintableResultSheet({
                 new Set(results.flatMap((r) => getWGradeComponents(r)))
               );
               return (
-                <div className="mt-4 border border-blue-200 bg-blue-50/50 rounded-lg px-4 py-3.5 space-y-2 text-[11px] leading-relaxed">
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-bold uppercase tracking-wider text-blue-900 text-[10px]">
-                        PROVISIONAL PASS
+                <div className="mt-4 border border-blue-200 bg-blue-50/50 rounded-lg px-4 py-3.5 space-y-2.5 text-[11px] leading-relaxed">
+                  <div className="space-y-1.5">
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-bold uppercase tracking-wider text-blue-900 text-[10px]">
+                          PROVISIONAL PASS
+                        </p>
+                        {wSections.length > 0 && (
+                          <span className="text-[10px] font-bold text-red-700">
+                            W Grade Section{wSections.length > 1 ? "s" : ""}:{" "}
+                            {wSections.join(", ")}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-zinc-700 mt-0.5">
+                        Awarded subject to successful completion of the remaining examination requirements within the prescribed period.
                       </p>
-                      {wSections.length > 0 && (
-                        <span className="text-[10px] font-bold text-red-700">
-                          W Grade Section{wSections.length > 1 ? "s" : ""}:{" "}
-                          {wSections.join(", ")}
-                        </span>
-                      )}
                     </div>
-                    <p className="text-zinc-700 mt-0.5">
-                      Awarded subject to successful completion of the remaining examination requirements within the prescribed period.{" "}
-                      <strong className="text-zinc-950">
-                        Candidates who received a &apos;W&apos; grade in one or more sections must re-sit the grading examination next year.
-                      </strong>
-                    </p>
+                    <div>
+                      <p className="font-bold text-zinc-950 text-[10.5px]">
+                        Re-examination &amp; Registration Notice:
+                      </p>
+                      <p className="text-zinc-700 mt-0.5">
+                        To finalize this result, the candidate must appear for and pass the incomplete practical examination component at the next scheduled Black Belt grading examination. A re-grading fee is not required; only the registration fee of LKR 5,000 is payable.
+                      </p>
+                    </div>
                   </div>
-                  <div className="pt-2 border-t border-blue-200/70">
-                    <p className="font-bold text-blue-900 text-[11px]">
-                      තාවකාලික සමත්භාවය (කොන්දේසි සහිත)
-                    </p>
-                    <p className="text-zinc-700 mt-0.5">
-                      නියමිත කාලසීමාව තුළ ඉතිරි පරීක්ෂණ අවශ්‍යතා සාර්ථකව සම්පූර්ණ කිරීමේ කොන්දේසිය මත ප්‍රදානය කරනු ලැබේ.{" "}
-                      <strong className="text-zinc-950">
-                        එක් කොටසකට හෝ &apos;W&apos; ප්‍රතිඵලයක් ලැබී ඇති අපේක්ෂකයින් ලබන වසරේදී නැවත ශ්‍රේණිගත කිරීමේ පරීක්ෂණයට (Grading) පෙනී සිටිය යුතුය.
-                      </strong>
-                    </p>
+                  <div className="pt-2 border-t border-blue-200/70 space-y-1.5">
+                    <div>
+                      <p className="font-bold text-blue-900 text-[11px]">
+                        තාවකාලික සමත්භාවය (කොන්දේසි සහිත)
+                      </p>
+                      <p className="text-zinc-700 mt-0.5">
+                        නියමිත කාලසීමාව තුළ ඉතිරි පරීක්ෂණ අවශ්‍යතා සාර්ථකව සම්පූර්ණ කිරීමේ කොන්දේසිය මත ප්‍රදානය කරනු ලැබේ.
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-bold text-zinc-950 text-[11px]">
+                        නැවත පරීක්ෂණ සහ ලියාපදිංචි දැන්වීම:
+                      </p>
+                      <p className="text-zinc-700 mt-0.5">
+                        මෙම ප්‍රතිඵලය ස්ථිර කර ගැනීම සඳහා, අපේක්ෂකයා මීළඟට පැවැත්වෙන කළු පටි ශ්‍රේණි පරීක්ෂණයට සහභාගී වී සමත් නොවූ ප්‍රායෝගික පරීක්ෂණ කොටසට නැවත මුහුණ දී සමත් විය යුතුය. ඒ සඳහා නැවත ශ්‍රේණි පරීක්ෂණ ගාස්තුවක් අය නොකෙරෙන අතර, ලියාපදිංචි ගාස්තුව වන රු. 5,000 ක මුදල පමණක් ගෙවිය යුතුය.
+                      </p>
+                    </div>
                   </div>
                 </div>
               );

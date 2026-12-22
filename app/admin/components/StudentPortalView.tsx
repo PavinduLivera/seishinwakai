@@ -870,61 +870,53 @@ export default function StudentPortalView({
                     )
                   );
                   return (
-                    <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 space-y-2.5 text-left">
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-xs font-bold uppercase tracking-wider text-blue-800">
-                            PROVISIONAL PASS
+                    <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 sm:p-5 space-y-3 text-left">
+                      <div className="space-y-2">
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold uppercase tracking-wider text-blue-800">
+                              PROVISIONAL PASS
+                            </p>
+                            {wSections.length > 0 && (
+                              <span className="text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full">
+                                W Grade: {wSections.join(", ")}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed">
+                            Awarded subject to successful completion of the remaining examination requirements within the prescribed period.
                           </p>
-                          {wSections.length > 0 && (
-                            <span className="text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full">
-                              W Grade: {wSections.join(", ")}
-                            </span>
-                          )}
                         </div>
-                        <p className="text-xs text-zinc-700 mt-1 leading-relaxed">
-                          Awarded subject to successful completion of the remaining examination requirements within the prescribed period.{" "}
-                          <strong className="text-blue-950">
-                            Candidates who received a &apos;W&apos; grade in one or more sections must re-sit the grading examination next year.
-                          </strong>
-                        </p>
+                        <div>
+                          <p className="text-xs font-bold text-blue-950">
+                            Re-examination &amp; Registration Notice:
+                          </p>
+                          <p className="text-xs sm:text-sm text-zinc-700 mt-0.5 leading-relaxed">
+                            To finalize this result, the candidate must appear for and pass the incomplete practical examination component at the next scheduled Black Belt grading examination. A re-grading fee is not required; only the registration fee of LKR 5,000 is payable.
+                          </p>
+                        </div>
                       </div>
-                      <div className="pt-2 border-t border-blue-200/70">
-                        <p className="text-xs font-bold text-blue-800">
-                          තාවකාලික සමත්භාවය (කොන්දේසි සහිත)
-                        </p>
-                        <p className="text-xs text-zinc-700 mt-1 leading-relaxed">
-                          නියමිත කාලසීමාව තුළ ඉතිරි පරීක්ෂණ අවශ්‍යතා සාර්ථකව සම්පූර්ණ කිරීමේ කොන්දේසිය මත ප්‍රදානය කරනු ලැබේ.{" "}
-                          <strong className="text-blue-950">
-                            එක් කොටසකට හෝ &apos;W&apos; ප්‍රතිඵලයක් ලැබී ඇති අපේක්ෂකයින් ලබන වසරේදී නැවත ශ්‍රේණිගත කිරීමේ පරීක්ෂණයට (Grading) පෙනී සිටිය යුතුය.
-                          </strong>
-                        </p>
+                      <div className="pt-2.5 border-t border-blue-200/70 space-y-2">
+                        <div>
+                          <p className="text-xs font-bold text-blue-800">
+                            තාවකාලික සමත්භාවය (කොන්දේසි සහිත)
+                          </p>
+                          <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed">
+                            නියමිත කාලසීමාව තුළ ඉතිරි පරීක්ෂණ අවශ්‍යතා සාර්ථකව සම්පූර්ණ කිරීමේ කොන්දේසිය මත ප්‍රදානය කරනු ලැබේ.
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-blue-950">
+                            නැවත පරීක්ෂණ සහ ලියාපදිංචි දැන්වීම:
+                          </p>
+                          <p className="text-xs sm:text-sm text-zinc-700 mt-0.5 leading-relaxed">
+                            මෙම ප්‍රතිඵලය ස්ථිර කර ගැනීම සඳහා, අපේක්ෂකයා මීළඟට පැවැත්වෙන කළු පටි ශ්‍රේණි පරීක්ෂණයට සහභාගී වී සමත් නොවූ ප්‍රායෝගික පරීක්ෂණ කොටසට නැවත මුහුණ දී සමත් විය යුතුය. ඒ සඳහා නැවත ශ්‍රේණි පරීක්ෂණ ගාස්තුවක් අය නොකෙරෙන අතර, ලියාපදිංචි ගාස්තුව වන රු. 5,000 ක මුදල පමණක් ගෙවිය යුතුය.
+                          </p>
+                        </div>
                       </div>
                     </div>
                   );
                 })()}
-
-                {/* Official Bilingual Notice for Provisional Pass */}
-                {studentResults.some((r) => r.result === "provisional_pass") && (
-                  <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 sm:p-5 space-y-3">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-blue-800">
-                        PROVISIONAL PASS
-                      </p>
-                      <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed">
-                        Awarded subject to successful completion of the remaining examination requirements within the prescribed period.
-                      </p>
-                    </div>
-                    <div className="pt-2.5 border-t border-blue-200/70">
-                      <p className="text-xs font-bold text-blue-800">
-                        තාවකාලික සමත්භාවය (කොන්දේසි සහිත)
-                      </p>
-                      <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed">
-                        නියමිත කාලසීමාව තුළ ඉතිරි පරීක්ෂණ අවශ්‍යතා සාර්ථකව සම්පූර්ණ කිරීමේ කොන්දේසිය මත ප්‍රදානය කරනු ලැබේ.
-                      </p>
-                    </div>
-                  </div>
-                )}
               </>
             )}
           </div>
