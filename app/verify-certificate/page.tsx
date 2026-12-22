@@ -19,6 +19,7 @@ import {
 } from "react-icons/fa";
 import PageHeader from "../components/PageHeader";
 import { lookupBlackBeltCertificateLocal } from "@/lib/adminStore";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { VerifiedBlackBeltCertificate } from "@/lib/types";
 
 function CertificateVerifyContent() {
@@ -95,14 +96,18 @@ function CertificateVerifyContent() {
     performVerification(certInput);
   };
 
-  const handleCopyVerifyLink = () => {
+  const handleCopyVerifyLink = async () => {
     if (!verifiedCert || typeof window === "undefined") return;
     const url = `${window.location.origin}/verify-certificate?cert=${encodeURIComponent(
       verifiedCert.certificate_no
     )}`;
-    navigator.clipboard?.writeText(url);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2200);
+    const copied = await copyTextToClipboard(url);
+    if (copied) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
+    } else {
+      window.prompt("Copy verification link:", url);
+    }
   };
 
   return (

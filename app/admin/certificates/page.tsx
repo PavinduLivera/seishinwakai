@@ -31,6 +31,7 @@ import {
   isChiefInstructor,
   saveMemberDanCertificate,
 } from "@/lib/adminStore";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import {
   BELT_RANKS,
   BeltRank,
@@ -381,14 +382,18 @@ export default function AdminCertificatesPage() {
     }
   };
 
-  const handleCopyVerifyLink = (certNo: string) => {
+  const handleCopyVerifyLink = async (certNo: string) => {
     if (typeof window === "undefined") return;
     const url = `${window.location.origin}/verify-certificate?cert=${encodeURIComponent(
       certNo
     )}`;
-    navigator.clipboard?.writeText(url);
-    setCopiedCertNo(certNo);
-    setTimeout(() => setCopiedCertNo(null), 2000);
+    const copied = await copyTextToClipboard(url);
+    if (copied) {
+      setCopiedCertNo(certNo);
+      setTimeout(() => setCopiedCertNo(null), 2000);
+    } else {
+      window.prompt("Copy verification link:", url);
+    }
   };
 
   return (
