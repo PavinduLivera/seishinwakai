@@ -1,7 +1,7 @@
-import Image from "next/image";
 import { FaTrophy, FaMedal, FaStar, FaUserNinja, FaFlagCheckered } from "react-icons/fa";
 
 import PageHeader from "../components/PageHeader";
+import SiteImage from "../components/SiteImage";
 
 export default function AchievementsPage() {
   const achievements = [
@@ -42,6 +42,7 @@ export default function AchievementsPage() {
   highlight="Achievements" 
   subtitle="Milestones • Victory • Excellence"
   bgImage="https://images.unsplash.com/photo-1555597673-b21d5c935865"
+  mediaSlot="achievementsBannerImage"
 />
 
       {/* 2. Main Stats Bar */}
@@ -117,13 +118,11 @@ export default function AchievementsPage() {
           </div>
           <div className="flex-1 relative">
             <div className="absolute -inset-4 bg-dojo-green/20 rounded-[2.5rem] -rotate-3"></div>
-            <Image 
-              src="/winners.jpg" 
-              width={800}
-              height={300}
-              priority
-              className="relative z-10 rounded-[2rem] object-cover shadow-2xl transition-all duration-700" 
-              style={{ height: '500px' }} // This satisfies the Next.js requirement for explicit styling
+            <SiteImage
+              slot="winnersImage"
+              fallback="/winners.jpg"
+              className="relative z-10 w-full rounded-[2rem] object-cover shadow-2xl transition-all duration-700"
+              style={{ height: "500px" }}
               alt="Tournament victory"
             />                          
             {/* className="w-full h-auto object-cover transition-all duration-700" */}         

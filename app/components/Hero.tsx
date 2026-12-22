@@ -1,7 +1,23 @@
-import Image from "next/image";
-import { FaUserPlus, FaPlayCircle, FaAward, FaUsers, FaTrophy, FaChevronRight } from "react-icons/fa";
+import { FaUserPlus, FaPlayCircle, FaAward } from "react-icons/fa";
+import SiteImage from "./SiteImage";
+
+function getEnrollmentYear(): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Colombo",
+    year: "numeric",
+    month: "numeric",
+  }).formatToParts(new Date());
+
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value);
+
+  // Switch to next year's intake starting November (month 11 & 12)
+  return month >= 11 ? year + 1 : year;
+}
 
 export default function Hero() {
+  const enrollmentYear = getEnrollmentYear();
+
   return (
     <section className="relative min-h-[90vh] flex items-center bg-white overflow-hidden">
       
@@ -19,7 +35,7 @@ export default function Hero() {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-dojo-red opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-dojo-red"></span>
               </span>
-              Now Enrolling for 2026
+              Now Enrolling for {enrollmentYear}
             </div>
 
             <h1 className="text-5xl md:text-7xl lg:text-8xl font-black text-dojo-black leading-[0.9] uppercase italic tracking-tighter">
@@ -66,14 +82,12 @@ export default function Hero() {
           <div className="relative group px-4 md:px-0">
             {/* Main Image Frame */}
             <div className="relative z-10 rounded-[2.5rem] overflow-hidden border-[12px] border-white shadow-[0_20px_50px_rgba(0,0,0,0.15)] rotate-2 group-hover:rotate-0 transition-transform duration-700 ease-out">
-              <Image
-                src="/Hero-Image.jpg"
+              <SiteImage
+                slot="heroImage"
+                fallback="/Hero-Image.jpg"
                 alt="Karate Training"
-                width={1200}
-                height={500}
-                priority
-                className="w-full h-auto object-cover group-hover:scale-105 transition-transform duration-1000"
-                style={{ height: '500px' }} // This satisfies the Next.js requirement for explicit styling
+                className="w-full object-cover group-hover:scale-105 transition-transform duration-1000"
+                style={{ height: "500px" }}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-dojo-black/80 via-transparent to-transparent"></div>
               
