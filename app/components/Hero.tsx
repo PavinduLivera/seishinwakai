@@ -1,5 +1,6 @@
 import { FaUserPlus, FaPlayCircle, FaAward } from "react-icons/fa";
 import SiteImage from "./SiteImage";
+import LiveBlackBeltCount from "./LiveBlackBeltCount";
 
 function getEnrollmentYear(): number {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -72,7 +73,9 @@ export default function Hero() {
                 <p className="text-[10px] text-gray-400 uppercase font-black mt-1 tracking-widest">Students</p>
               </div>
               <div className="text-center lg:text-left">
-                <h3 className="font-black text-3xl text-dojo-black leading-none">25+</h3>
+                <h3 className="font-black text-3xl text-dojo-black leading-none">
+                  <LiveBlackBeltCount fallback="25+" />
+                </h3>
                 <p className="text-[10px] text-gray-400 uppercase font-black mt-1 tracking-widest">Black Belts</p>
               </div>
             </div>

@@ -47,6 +47,7 @@ const STORAGE_KEYS = {
   DEMO_DATA_ENABLED: "swk_demo_data_enabled_v1",
   DEMO_PURGED_V2: "swk_demo_purged_v2",
   MEMBERSHIP_START_NUM: "swk_membership_start_num_v1",
+  PUBLIC_BLACK_BELT_COUNT: "swk_public_black_belt_count_v1",
 } as const;
 
 export const INITIAL_CALENDAR_EVENTS: CalendarEvent[] = [];
@@ -386,6 +387,7 @@ export async function hydrateFromSupabase(
         calendar_events?: CalendarEvent[] | null;
         site_reviews?: SiteReview[] | null;
         site_media?: SiteMediaConfig | null;
+        black_belt_count?: number | null;
       } | null;
     };
 
@@ -430,6 +432,9 @@ export async function hydrateFromSupabase(
     }
     if (d.site_media) {
       writeStorage(STORAGE_KEYS.SITE_MEDIA, d.site_media);
+    }
+    if (typeof d.black_belt_count === "number" && d.black_belt_count >= 0) {
+      writeStorage(STORAGE_KEYS.PUBLIC_BLACK_BELT_COUNT, d.black_belt_count);
     }
 
     const hasBlockingTableErrors =
@@ -1391,6 +1396,67 @@ export function deleteMemberDanCertificate(
     }
   }
   return updated;
+}
+
+export function getBlackBeltCount(): number {
+  const members = getMembers();
+  const instructors = getInstructors();
+
+  // If local members are loaded (e.g. after admin sync), compute live deduplicated count directly
+  if (members.length > 0) {
+    const countedIds = new Set<string>();
+    const countedRegs = new Set<string>();
+    const countedNames = new Set<string>();
+    let count = 0;
+
+    for (const m of members) {
+      const hasCert = (m.dan_certificates?.length ?? 0) > 0;
+      if (isBlackBelt(m.current_belt) || hasCert) {
+        count += 1;
+        countedIds.add(m.id);
+        countedRegs.add(m.reg_no.trim().toUpperCase());
+        countedNames.add(m.full_name.trim().toLowerCase());
+      }
+    }
+
+    for (const ins of instructors) {
+      if (ins.status === "inactive" || !isBlackBelt(ins.rank)) continue;
+      const byId = Boolean(ins.player_id && countedIds.has(ins.player_id));
+      const byReg = Boolean(
+        ins.member_reg_no &&
+          countedRegs.has(ins.member_reg_no.trim().toUpperCase())
+      );
+      const cleanName = ins.name
+        .replace(/^(shihan|sensei)\s+/i, "")
+        .trim()
+        .toLowerCase();
+      const byName =
+        Boolean(cleanName) &&
+        Array.from(countedNames).some(
+          (n) => n === cleanName || n.includes(cleanName) || cleanName.includes(n)
+        );
+      if (!byId && !byReg && !byName) {
+        count += 1;
+      }
+    }
+
+    return count;
+  }
+
+  // On public pages (where full members list isn't loaded into browser storage), use the server-computed aggregate count
+  const cachedPublicCount = readStorage<number | null>(
+    STORAGE_KEYS.PUBLIC_BLACK_BELT_COUNT,
+    null,
+    null
+  );
+  if (typeof cachedPublicCount === "number" && cachedPublicCount >= 0) {
+    return cachedPublicCount;
+  }
+
+  // Fallback to active black belt instructors count before bootstrap completes
+  return instructors.filter(
+    (ins) => ins.status !== "inactive" && isBlackBelt(ins.rank)
+  ).length;
 }
 
 export function lookupBlackBeltCertificateLocal(

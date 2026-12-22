@@ -1,11 +1,16 @@
 import { FaTrophy, FaMedal, FaGlobeAmericas, FaUsers } from "react-icons/fa";
 import SiteImage from "./SiteImage";
+import LiveBlackBeltCount from "./LiveBlackBeltCount";
 
 export default function HomeAchievements() {
   const stats = [
     { label: "Gold Medals", value: "50+", icon: <FaMedal className="text-dojo-red" /> },
     { label: "Championships", value: "12", icon: <FaTrophy className="text-amber-500" /> },
-    { label: "Black Belts", value: "100+", icon: <FaUsers className="text-zinc-500" /> },
+    {
+      label: "Black Belts",
+      value: <LiveBlackBeltCount fallback="25+" />,
+      icon: <FaUsers className="text-zinc-500" />,
+    },
     { label: "Years Excellence", value: "20+", icon: <FaGlobeAmericas className="text-dojo-green" /> },
   ];
 
