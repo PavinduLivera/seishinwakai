@@ -1,7 +1,11 @@
 "use client";
 
 import * as XLSX from "xlsx";
-import { INITIAL_DOJOS, getDojos } from "./adminStore";
+import {
+  ExcelDropdownRule,
+  downloadWorkbookWithDropdowns,
+} from "./xlsxDropdowns";
+import { INITIAL_DOJOS, getDojos, getMembershipStartNumber } from "./adminStore";
 import {
   BELT_RANKS,
   BeltRank,
@@ -9,7 +13,9 @@ import {
   GradingResult,
   GradingResultStatus,
   Player,
+  SHOTOKAN_KATAS,
   getNextBelt,
+  hasAnyWGrade,
 } from "./types";
 
 export interface RawCandidateRow {
@@ -19,6 +25,12 @@ export interface RawCandidateRow {
   dojo_name: string;
   previous_belt: string;
   applied_belt: string;
+  kihon: string;
+  shitei_kata_name: string;
+  shitei_kata: string;
+  sentei_kata_name: string;
+  sentei_kata: string;
+  kumite: string;
   result: string;
   awarded_belt: string;
   certificate_no: string;
@@ -69,6 +81,11 @@ function cellToString(val: unknown): string {
 
 const HEADER_ALIASES: Record<keyof Omit<RawCandidateRow, "rowNumber">, string[]> = {
   reg_no: [
+    "membershipno",
+    "membershipnumber",
+    "memberno",
+    "membernumber",
+    "jksno",
     "regno",
     "registrationno",
     "registrationnumber",
@@ -108,6 +125,40 @@ const HEADER_ALIASES: Record<keyof Omit<RawCandidateRow, "rowNumber">, string[]>
     "applyingfor",
     "newbelt",
   ],
+  kihon: ["kihon", "kihonscore", "kihonmarks", "basics"],
+  shitei_kata_name: [
+    "shiteikataname",
+    "shiteiname",
+    "shiteikata1",
+    "kata1",
+    "compulsorykataname",
+  ],
+  shitei_kata: [
+    "shiteikata",
+    "shitei",
+    "shiteikatascore",
+    "shiteikatamarks",
+    "shiteikataresult",
+    "compulsorykata",
+  ],
+  sentei_kata_name: [
+    "senteikataname",
+    "senteiname",
+    "senteikata1",
+    "kata2",
+    "tokuikataname",
+    "optionalkataname",
+  ],
+  sentei_kata: [
+    "senteikata",
+    "sentei",
+    "senteikatascore",
+    "senteikatamarks",
+    "senteikataresult",
+    "tokuikata",
+    "optionalkata",
+  ],
+  kumite: ["kumite", "kumitescore", "kumitemarks", "sparring"],
   result: ["result", "status", "examresult", "grade", "outcome"],
   awarded_belt: ["awardedbelt", "promotedbelt", "finalbelt"],
   certificate_no: [
@@ -204,8 +255,17 @@ export function parseResultStatus(input: string): GradingResultStatus | null {
   const lower = input.trim().toLowerCase();
   if (!lower || lower === "pending") return "pending";
   if (lower === "pass" || lower === "passed" || lower === "p") return "pass";
-  if (lower === "merit" || lower === "merit pass" || lower === "distinction" || lower === "m") {
-    return "merit";
+  if (
+    lower === "provisional pass" ||
+    lower === "provisional_pass" ||
+    lower === "provisional" ||
+    lower === "prov" ||
+    lower === "prov pass" ||
+    lower === "p.pass" ||
+    lower === "pp" ||
+    lower === "merit"
+  ) {
+    return "provisional_pass";
   }
   if (lower === "fail" || lower === "failed" || lower === "f") return "fail";
   if (lower === "absent" || lower === "ab" || lower === "abs") return "absent";
@@ -274,6 +334,12 @@ export async function parseCandidatesExcelFile(file: File): Promise<RawCandidate
       dojo_name: getFieldValue(normalizedRow, "dojo_name"),
       previous_belt: getFieldValue(normalizedRow, "previous_belt"),
       applied_belt: getFieldValue(normalizedRow, "applied_belt"),
+      kihon: getFieldValue(normalizedRow, "kihon"),
+      shitei_kata_name: getFieldValue(normalizedRow, "shitei_kata_name"),
+      shitei_kata: getFieldValue(normalizedRow, "shitei_kata"),
+      sentei_kata_name: getFieldValue(normalizedRow, "sentei_kata_name"),
+      sentei_kata: getFieldValue(normalizedRow, "sentei_kata"),
+      kumite: getFieldValue(normalizedRow, "kumite"),
       result: getFieldValue(normalizedRow, "result"),
       awarded_belt: getFieldValue(normalizedRow, "awarded_belt"),
       certificate_no: getFieldValue(normalizedRow, "certificate_no"),
@@ -330,7 +396,10 @@ export function buildCandidateImportPreview(params: {
   const dateParts = selectedEvent.grading_date.split("-");
   const ym = dateParts.length >= 2 ? `${dateParts[0]}-${dateParts[1]}` : String(new Date().getFullYear());
   let certCounter = existingEventResults.length;
-  let nextRegCounter = extractMaxRegNumber(existingPlayers);
+  let nextRegCounter = Math.max(
+    extractMaxRegNumber(existingPlayers),
+    getMembershipStartNumber() - 1
+  );
   const currentYear = new Date().getFullYear();
   const todayIso = new Date().toISOString().split("T")[0];
   const batchStamp = Date.now();
@@ -413,7 +482,7 @@ export function buildCandidateImportPreview(params: {
 
       const resolvedDojo = matchDojo(raw.dojo_name);
       const assignedRegNo =
-        cleanReg || `SWK-${currentYear}-${String(++nextRegCounter).padStart(3, "0")}`;
+        cleanReg || `JKS${String(++nextRegCounter).padStart(4, "0")}`;
       const normalizedGender: "Male" | "Female" =
         raw.gender.trim().toLowerCase().startsWith("f") ? "Female" : "Male";
 
@@ -499,12 +568,12 @@ export function buildCandidateImportPreview(params: {
         action: "error",
         rawName: matchedPlayer.full_name,
         rawRegNo: matchedPlayer.reg_no,
-        error: `Invalid Result "${raw.result}". Use pending, pass, merit, fail, or absent.`,
+        error: `Invalid Result "${raw.result}". Use Pass, Provisional Pass, Fail, Absent, or Pending.`,
       });
       continue;
     }
 
-    const isPassing = status === "pass" || status === "merit";
+    const isPassing = status === "pass" || status === "provisional_pass";
     let awardedBelt: BeltRank;
     if (isPassing) {
       if (raw.awarded_belt) {
@@ -533,6 +602,24 @@ export function buildCandidateImportPreview(params: {
       certNo = `SWK-${ym}-${String(certCounter).padStart(3, "0")}`;
     }
 
+    const rawKihon = raw.kihon.trim() || existingResult?.kihon || undefined;
+    const rawShitei =
+      raw.shitei_kata.trim() || existingResult?.shitei_kata || undefined;
+    const rawSentei =
+      raw.sentei_kata.trim() || existingResult?.sentei_kata || undefined;
+    const rawKumite = raw.kumite.trim() || existingResult?.kumite || undefined;
+
+    const effectiveStatus: GradingResultStatus =
+      status === "pass" &&
+      hasAnyWGrade({
+        kihon: rawKihon,
+        shitei_kata: rawShitei,
+        sentei_kata: rawSentei,
+        kumite: rawKumite,
+      })
+        ? "provisional_pass"
+        : status;
+
     const candidateResult: GradingResult = {
       id: existingResult ? existingResult.id : `res-${batchStamp}-${i}`,
       grading_event_id: selectedEvent.id,
@@ -542,7 +629,15 @@ export function buildCandidateImportPreview(params: {
       dojo_name: raw.dojo_name.trim() ? matchDojo(raw.dojo_name).name : matchedPlayer.dojo_name,
       previous_belt: previousBelt,
       applied_belt: appliedBelt,
-      result: status,
+      kihon: rawKihon,
+      shitei_kata_name:
+        raw.shitei_kata_name.trim() || existingResult?.shitei_kata_name || undefined,
+      shitei_kata: rawShitei,
+      sentei_kata_name:
+        raw.sentei_kata_name.trim() || existingResult?.sentei_kata_name || undefined,
+      sentei_kata: rawSentei,
+      kumite: rawKumite,
+      result: effectiveStatus,
       awarded_belt: awardedBelt,
       certificate_no: certNo,
       remarks: raw.remarks.trim() || existingResult?.remarks || undefined,
@@ -608,24 +703,36 @@ export function buildCandidateImportPreview(params: {
 export function downloadCandidatesTemplate(): void {
   const sampleRows = [
     {
-      "Reg No": "SWK-2026-001",
-      "Full Name": "Kavindu Perera",
+      "Membership No": "JKS0001",
+      "Name": "Kavindu Perera",
       "Dojo": "Hombo Dojo - Piliyandala",
       "Previous Belt": "6th Kyu - Green",
       "Applied Belt": "5th Kyu - Blue",
-      "Result": "pending",
+      "Kihon": "85",
+      "Shitei Kata Name": "Heian Yondan",
+      "Shitei Kata": "86",
+      "Sentei Kata Name": "Heian Sandan",
+      "Sentei Kata": "82",
+      "Kumite": "84",
+      "Result": "Pass",
       "Certificate No": "",
       "Remarks": "",
       "Phone": "0771234567",
       "Gender": "Male",
     },
     {
-      "Reg No": "",
-      "Full Name": "Nethmi Rajapaksa",
+      "Membership No": "",
+      "Name": "Nethmi Rajapaksa",
       "Dojo": "YMCA Branch - Moratuwa",
       "Previous Belt": "White",
       "Applied Belt": "Yellow",
-      "Result": "pass",
+      "Kihon": "75",
+      "Shitei Kata Name": "Taikyoku Shodan",
+      "Shitei Kata": "74",
+      "Sentei Kata Name": "",
+      "Sentei Kata": "—",
+      "Kumite": "72",
+      "Result": "Provisional Pass",
       "Certificate No": "",
       "Remarks": "Good Kihon and spirit",
       "Phone": "0719876543",
@@ -641,7 +748,13 @@ export function downloadCandidatesTemplate(): void {
     { wch: 26 },
     { wch: 24 },
     { wch: 24 },
+    { wch: 10 },
+    { wch: 18 },
     { wch: 12 },
+    { wch: 18 },
+    { wch: 12 },
+    { wch: 10 },
+    { wch: 18 },
     { wch: 18 },
     { wch: 28 },
     { wch: 14 },
@@ -651,17 +764,87 @@ export function downloadCandidatesTemplate(): void {
 
   // Second sheet with valid reference values
   const liveDojos = getDojos();
-  const maxRefRows = Math.max(BELT_RANKS.length, liveDojos.length, 5);
-  const statuses: GradingResultStatus[] = ["pending", "pass", "merit", "fail", "absent"];
+  const maxRefRows = Math.max(
+    BELT_RANKS.length,
+    SHOTOKAN_KATAS.length,
+    liveDojos.length,
+    5
+  );
+  const statuses = ["Pass", "Provisional Pass", "Fail", "Absent", "Pending"];
   const refRows = Array.from({ length: maxRefRows }, (_, idx) => ({
     "Valid Belt Ranks": BELT_RANKS[idx] ?? "",
+    "Shotokan Katas": SHOTOKAN_KATAS[idx] ?? "",
     "Valid Results": statuses[idx] ?? "",
     "Available Dojos": liveDojos[idx]?.name ?? "",
   }));
 
   const refWs = XLSX.utils.json_to_sheet(refRows);
-  refWs["!cols"] = [{ wch: 32 }, { wch: 16 }, { wch: 28 }];
+  refWs["!cols"] = [{ wch: 32 }, { wch: 22 }, { wch: 18 }, { wch: 28 }];
   XLSX.utils.book_append_sheet(wb, refWs, "Reference");
 
-  XLSX.writeFile(wb, "Seishinwakai-Candidates-Template.xlsx");
+  const candidateNames: { Name: string; Ref: string }[] = [
+    { Name: "BeltRanks", Ref: `Reference!$A$2:$A$${1 + BELT_RANKS.length}` },
+    {
+      Name: "ShotokanKatas",
+      Ref: `Reference!$B$2:$B$${1 + SHOTOKAN_KATAS.length}`,
+    },
+    { Name: "GradingResults", Ref: `Reference!$C$2:$C$${1 + statuses.length}` },
+  ];
+  if (liveDojos.length > 0) {
+    candidateNames.push({
+      Name: "DojoBranches",
+      Ref: `Reference!$D$2:$D$${1 + liveDojos.length}`,
+    });
+  }
+  wb.Workbook = { Names: candidateNames };
+
+  const candidateDropdowns: ExcelDropdownRule[] = [
+    {
+      sqref: "D2:D500",
+      formula: "BeltRanks",
+      promptTitle: "Previous Belt",
+      prompt: "Select the candidate's current Kyu / Dan Belt Rank.",
+    },
+    {
+      sqref: "E2:E500",
+      formula: "BeltRanks",
+      promptTitle: "Applied Belt",
+      prompt: "Select the Kyu / Dan Belt Rank being graded for.",
+    },
+    {
+      sqref: "G2:G500",
+      formula: "ShotokanKatas",
+      promptTitle: "Shitei Kata",
+      prompt: "Select a Shotokan Kata from the list.",
+    },
+    {
+      sqref: "I2:I500",
+      formula: "ShotokanKatas",
+      promptTitle: "Sentei Kata",
+      prompt: "Select a Shotokan Kata from the list (optional).",
+    },
+    {
+      sqref: "L2:L500",
+      formula: "GradingResults",
+      promptTitle: "Grading Result",
+      prompt: "Select Pass, Provisional Pass, Fail, Absent, or Pending.",
+    },
+    {
+      sqref: "P2:P500",
+      formula: '"Male,Female"',
+    },
+  ];
+
+  if (liveDojos.length > 0) {
+    candidateDropdowns.push({
+      sqref: "C2:C500",
+      formula: "DojoBranches",
+    });
+  }
+
+  downloadWorkbookWithDropdowns(
+    wb,
+    "Seishinwakai-Candidates-Template.xlsx",
+    candidateDropdowns
+  );
 }

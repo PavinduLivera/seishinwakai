@@ -7,6 +7,7 @@ import { FaUserGraduate } from "react-icons/fa";
 import {
   authenticateStudentPortal,
   getLoggedInStudent,
+  isDemoDataEnabled,
   setLoggedInStudent,
 } from "@/lib/adminStore";
 import { Player } from "@/lib/types";
@@ -15,12 +16,14 @@ import StudentPortalView from "@/app/admin/components/StudentPortalView";
 export default function StudentPortalPage() {
   const [studentUser, setStudentUser] = useState<Player | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(true);
 
   const [studentRegNo, setStudentRegNo] = useState("");
   const [studentDob, setStudentDob] = useState("");
   const [loginError, setLoginError] = useState("");
 
   useEffect(() => {
+    setDemoEnabled(isDemoDataEnabled());
     setStudentUser(getLoggedInStudent());
     setAuthChecked(true);
   }, []);
@@ -55,7 +58,7 @@ export default function StudentPortalPage() {
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center font-semibold text-sm text-zinc-500">
-        Loading Student Portal...
+        Loading Member Portal...
       </div>
     );
   }
@@ -65,6 +68,7 @@ export default function StudentPortalPage() {
       <StudentPortalView
         student={studentUser}
         onLogout={handleStudentLogout}
+        onStudentUpdated={setStudentUser}
       />
     );
   }
@@ -90,10 +94,10 @@ export default function StudentPortalPage() {
               }}
               className="text-xl font-semibold text-zinc-950 tracking-tight"
             >
-              Student Portal
+              Member Portal
             </h1>
             <p className="text-xs text-zinc-500 mt-1">
-              Enter your Membership Number &amp; Date of Birth
+              Enter your Association Membership Number &amp; Date of Birth
             </p>
           </div>
         </div>
@@ -107,7 +111,7 @@ export default function StudentPortalPage() {
             <input
               required
               type="text"
-              placeholder="e.g. SWK-2026-001"
+              placeholder="e.g. JKS0001"
               className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm font-mono text-zinc-900 placeholder-gray-400 uppercase"
               value={studentRegNo}
               onChange={(e) => {
@@ -147,40 +151,42 @@ export default function StudentPortalPage() {
           </button>
         </form>
 
-        {/* Quick Demo Student Access */}
-        <div className="mt-6 pt-5 border-t border-gray-100 space-y-2.5">
-          <p className="text-[11px] font-medium text-zinc-400 text-center">
-            Quick Demo Student
-          </p>
-          <div className="grid grid-cols-1 gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                handleQuickStudentLogin("SWK-2026-001", "2011-04-12")
-              }
-              className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between gap-2"
-            >
-              <span className="flex items-center gap-2 truncate">
-                <FaUserGraduate className="text-dojo-green text-[11px] shrink-0" />
-                <span className="truncate">Kavindu Perera (SWK-2026-001)</span>
-              </span>
-              <span className="text-[10px] text-zinc-400 shrink-0">6th Kyu</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleQuickStudentLogin("SWK-2026-002", "2013-08-22")
-              }
-              className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between gap-2"
-            >
-              <span className="flex items-center gap-2 truncate">
-                <FaUserGraduate className="text-zinc-500 text-[11px] shrink-0" />
-                <span className="truncate">Senuli Fernando (SWK-2026-002)</span>
-              </span>
-              <span className="text-[10px] text-zinc-400 shrink-0">7th Kyu</span>
-            </button>
+        {/* Quick Demo Student Access (Only shown when Demo Data is ON) */}
+        {demoEnabled && (
+          <div className="mt-6 pt-5 border-t border-gray-100 space-y-2.5">
+            <p className="text-[11px] font-medium text-zinc-400 text-center">
+              Quick Demo Student
+            </p>
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  handleQuickStudentLogin("JKS0001", "2011-04-12")
+                }
+                className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between gap-2"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <FaUserGraduate className="text-dojo-green text-[11px] shrink-0" />
+                  <span className="truncate">Kavindu Perera (JKS0001)</span>
+                </span>
+                <span className="text-[10px] text-zinc-400 shrink-0">6th Kyu</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleQuickStudentLogin("JKS0002", "2013-08-22")
+                }
+                className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between gap-2"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <FaUserGraduate className="text-zinc-500 text-[11px] shrink-0" />
+                  <span className="truncate">Senuli Fernando (JKS0002)</span>
+                </span>
+                <span className="text-[10px] text-zinc-400 shrink-0">7th Kyu</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Back to Website Link inside Box */}
         <div className="mt-5 pt-4 border-t border-gray-100 text-center">

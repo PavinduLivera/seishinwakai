@@ -18,12 +18,20 @@ import {
 import { IoMdClose } from "react-icons/io";
 import {
   deleteDojo,
+  deleteHardcodedDojos,
   getDojos,
   getInstructors,
   getPlayers,
+  isHardcodedDojo,
   saveDojo,
 } from "@/lib/adminStore";
-import { DojoBranch, DojoSession, InstructorAccount, Player } from "@/lib/types";
+import {
+  DojoBranch,
+  DojoBranchType,
+  DojoSession,
+  InstructorAccount,
+  Player,
+} from "@/lib/types";
 
 const DAYS_OF_WEEK = [
   "Monday",
@@ -38,10 +46,13 @@ const DAYS_OF_WEEK = [
 interface DojoFormState {
   id: number;
   name: string;
+  branch_type: DojoBranchType;
   senseiName: string;
+  senseiId: string;
   address: string;
   phone: string;
   mapLink: string;
+  image: string;
   status: "active" | "inactive";
   external_branch_id: string;
   sessions: DojoSession[];
@@ -52,6 +63,7 @@ export default function AdminDojosPage() {
   const [instructors, setInstructors] = useState<InstructorAccount[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | DojoBranchType>("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -59,10 +71,13 @@ export default function AdminDojosPage() {
   const [form, setForm] = useState<DojoFormState>({
     id: 0,
     name: "",
+    branch_type: "private_dojo",
     senseiName: "",
+    senseiId: "",
     address: "",
     phone: "",
     mapLink: "",
+    image: "/Hero-Image.jpg",
     status: "active",
     external_branch_id: "",
     sessions: [{ day: "Saturday", time: "4:00 PM - 6:00 PM", focus: "Kata & Kumite" }],
@@ -76,25 +91,32 @@ export default function AdminDojosPage() {
 
   const filteredDojos = dojos.filter((d) => {
     const q = search.trim().toLowerCase();
+    const branchType = d.branch_type ?? "private_dojo";
     const matchesSearch =
       !q ||
       d.name.toLowerCase().includes(q) ||
       d.senseiName.toLowerCase().includes(q) ||
       d.address.toLowerCase().includes(q);
+    const matchesType = typeFilter === "all" || branchType === typeFilter;
     const matchesStatus = statusFilter === "all" || d.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesType && matchesStatus;
   });
 
   const openAddModal = () => {
     const nextId = dojos.reduce((max, d) => (d.id > max ? d.id : max), 0) + 1;
+    const firstActiveInstructor =
+      instructors.find((i) => i.status === "active") ?? instructors[0];
     setEditingId(null);
     setForm({
       id: nextId,
       name: "",
-      senseiName: instructors[0]?.name ?? "",
+      branch_type: "private_dojo",
+      senseiName: firstActiveInstructor?.name ?? "",
+      senseiId: "",
       address: "",
-      phone: "",
+      phone: firstActiveInstructor?.phone ?? "",
       mapLink: "",
+      image: "/Hero-Image.jpg",
       status: "active",
       external_branch_id: "",
       sessions: [{ day: "Saturday", time: "4:00 PM - 6:00 PM", focus: "Kata & Kumite" }],
@@ -107,10 +129,13 @@ export default function AdminDojosPage() {
     setForm({
       id: dojo.id,
       name: dojo.name,
+      branch_type: dojo.branch_type ?? "private_dojo",
       senseiName: dojo.senseiName,
+      senseiId: dojo.senseiId || "",
       address: dojo.address,
       phone: dojo.phone,
       mapLink: dojo.mapLink || "",
+      image: dojo.image || "/Hero-Image.jpg",
       status: dojo.status,
       external_branch_id: dojo.external_branch_id || "",
       sessions:
@@ -161,10 +186,13 @@ export default function AdminDojosPage() {
     const payload: DojoBranch = {
       id: form.id,
       name: form.name.trim(),
+      branch_type: form.branch_type,
       senseiName: form.senseiName.trim(),
+      senseiId: form.senseiId.trim() || undefined,
       address: form.address.trim(),
       phone: form.phone.trim(),
       mapLink: form.mapLink.trim() || undefined,
+      image: form.image.trim() || "/Hero-Image.jpg",
       status: form.status,
       external_branch_id: form.external_branch_id.trim() || undefined,
       sessions: cleanedSessions,
@@ -172,17 +200,34 @@ export default function AdminDojosPage() {
 
     const updated = saveDojo(payload);
     setDojos(updated);
+    window.dispatchEvent(new Event("storage"));
     setModalOpen(false);
   };
 
   const handleDelete = (dojo: DojoBranch) => {
     if (confirm(`Delete dojo branch "${dojo.name}"?`)) {
       setDojos(deleteDojo(dojo.id));
+      window.dispatchEvent(new Event("storage"));
     }
   };
 
-  const activeCount = dojos.filter((d) => d.status === "active").length;
-  const totalSessions = dojos.reduce((sum, d) => sum + d.sessions.length, 0);
+  const hardcodedDojosCount = dojos.filter((d) => isHardcodedDojo(d.id)).length;
+
+  const handleClearHardcodedDojos = () => {
+    if (
+      confirm(
+        `Remove all ${hardcodedDojosCount} hardcoded default dojo(s)? (Your newly added dojos & schools will remain untouched.)`
+      )
+    ) {
+      setDojos(deleteHardcodedDojos());
+      window.dispatchEvent(new Event("storage"));
+    }
+  };
+
+  const privateDojosCount = dojos.filter(
+    (d) => d.status === "active" && (d.branch_type ?? "private_dojo") === "private_dojo"
+  ).length;
+  const schoolsCount = dojos.filter((d) => d.branch_type === "school").length;
 
   return (
     <div className="space-y-6">
@@ -197,26 +242,49 @@ export default function AdminDojosPage() {
           </p>
         </div>
 
-        <button
-          onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 bg-dojo-green hover:bg-green-700 text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors shadow-sm cursor-pointer shrink-0"
-        >
-          <FaPlus /> Add Dojo Branch
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {hardcodedDojosCount > 0 && (
+            <button
+              type="button"
+              onClick={handleClearHardcodedDojos}
+              className="inline-flex items-center justify-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              title="Remove hardcoded default dojos once you have added your real dojos"
+            >
+              <FaTrash className="text-[10px]" /> Clear Hardcoded ({hardcodedDojosCount})
+            </button>
+          )}
+          <button
+            onClick={openAddModal}
+            className="inline-flex items-center justify-center gap-2 bg-dojo-green hover:bg-green-700 text-white px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors shadow-sm cursor-pointer"
+          >
+            <FaPlus /> Add Dojo Branch
+          </button>
+        </div>
       </div>
 
       {/* Mini Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-          <p className="text-[10px] font-bold uppercase text-gray-400">Total Dojos</p>
+          <p className="text-[10px] font-bold uppercase text-gray-400">
+            Public Training Centers
+          </p>
           <p className="text-2xl font-black text-zinc-950 mt-1">
-            {dojos.length}{" "}
-            <span className="text-xs font-bold text-dojo-green">({activeCount} active)</span>
+            {privateDojosCount}{" "}
+            <span className="text-xs font-bold text-dojo-green">
+              Private Dojos
+            </span>
           </p>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-          <p className="text-[10px] font-bold uppercase text-gray-400">Weekly Sessions</p>
-          <p className="text-2xl font-black text-zinc-950 mt-1">{totalSessions}</p>
+          <p className="text-[10px] font-bold uppercase text-gray-400">
+            School Branches (Internal)
+          </p>
+          <p className="text-2xl font-black text-zinc-950 mt-1">
+            {schoolsCount}{" "}
+            <span className="text-xs font-bold text-zinc-400">
+              Hidden on web
+            </span>
+          </p>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
           <p className="text-[10px] font-bold uppercase text-gray-400">Enrolled Students</p>
@@ -236,6 +304,17 @@ export default function AdminDojosPage() {
             className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm outline-none focus:border-zinc-900"
           />
         </div>
+        <select
+          value={typeFilter}
+          onChange={(e) =>
+            setTypeFilter(e.target.value as "all" | DojoBranchType)
+          }
+          className="p-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-semibold outline-none focus:border-zinc-900"
+        >
+          <option value="all">All Types</option>
+          <option value="private_dojo">Private Dojos (Public)</option>
+          <option value="school">Schools (Internal Only)</option>
+        </select>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
@@ -268,6 +347,17 @@ export default function AdminDojosPage() {
                         <h2 className="text-lg font-black text-zinc-950">
                           {dojo.name}
                         </h2>
+                        <span
+                          className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
+                            (dojo.branch_type ?? "private_dojo") === "school"
+                              ? "bg-blue-50 text-blue-700"
+                              : "bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
+                          {(dojo.branch_type ?? "private_dojo") === "school"
+                            ? "School • Internal"
+                            : "Private Dojo • Public"}
+                        </span>
                         <span
                           className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
                             dojo.status === "active"
@@ -386,14 +476,65 @@ export default function AdminDojosPage() {
               className="p-6 space-y-4 overflow-y-auto text-sm"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Branch Type: Private Dojo vs School */}
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
+                    Branch Type *
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({ ...form, branch_type: "private_dojo" })
+                      }
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        form.branch_type === "private_dojo"
+                          ? "bg-[#e3f7ea] border-dojo-green ring-1 ring-dojo-green"
+                          : "bg-gray-50 border-gray-200 hover:border-gray-300"
+                      }`}
+                    >
+                      <p className="text-xs font-bold text-zinc-950">
+                        Private Dojo
+                      </p>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">
+                        Displayed publicly on Website &amp; Footer as a Training Center
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({ ...form, branch_type: "school" })
+                      }
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        form.branch_type === "school"
+                          ? "bg-blue-50 border-blue-600 ring-1 ring-blue-600"
+                          : "bg-gray-50 border-gray-200 hover:border-gray-300"
+                      }`}
+                    >
+                      <p className="text-xs font-bold text-zinc-950">
+                        School Branch
+                      </p>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">
+                        Internal only — NOT listed publicly as a Training Center
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                    Dojo Branch Name *
+                    {form.branch_type === "school"
+                      ? "School Name *"
+                      : "Dojo Branch Name *"}
                   </label>
                   <input
                     required
                     type="text"
-                    placeholder="e.g. Hombo Dojo - Piliyandala"
+                    placeholder={
+                      form.branch_type === "school"
+                        ? "e.g. Royal College Karate Club"
+                        : "e.g. Hombo Dojo - Piliyandala"
+                    }
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-semibold outline-none focus:border-zinc-900"
@@ -402,28 +543,59 @@ export default function AdminDojosPage() {
 
                 <div>
                   <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                    Branch Sensei *
+                    Assigned Instructor (Sensei) *
                   </label>
-                  <input
-                    required
-                    list="instructor-names-list"
-                    type="text"
-                    placeholder="Select or type Sensei name"
-                    value={form.senseiName}
-                    onChange={(e) => setForm({ ...form, senseiName: e.target.value })}
-                    className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-medium outline-none focus:border-zinc-900"
-                  />
-                  <datalist id="instructor-names-list">
-                    {instructors.map((ins) => (
-                      <option key={ins.id} value={ins.name} />
-                    ))}
-                  </datalist>
+                  {instructors.length > 0 ? (
+                    <select
+                      required
+                      value={form.senseiName}
+                      onChange={(e) => {
+                        const chosenName = e.target.value;
+                        const matched = instructors.find(
+                          (ins) => ins.name === chosenName
+                        );
+                        setForm((prev) => ({
+                          ...prev,
+                          senseiName: chosenName,
+                          phone: matched?.phone ? matched.phone : prev.phone,
+                        }));
+                      }}
+                      className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-semibold outline-none focus:border-zinc-900"
+                    >
+                      <option value="">— Select Instructor —</option>
+                      {instructors.map((ins) => (
+                        <option key={ins.id} value={ins.name}>
+                          {ins.name} ({ins.instructor_code})
+                        </option>
+                      ))}
+                      {form.senseiName &&
+                        !instructors.some((i) => i.name === form.senseiName) && (
+                          <option value={form.senseiName}>{form.senseiName}</option>
+                        )}
+                    </select>
+                  ) : (
+                    <input
+                      required
+                      type="text"
+                      placeholder="Type Sensei name"
+                      value={form.senseiName}
+                      onChange={(e) =>
+                        setForm({ ...form, senseiName: e.target.value })
+                      }
+                      className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-medium outline-none focus:border-zinc-900"
+                    />
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                    Contact Phone *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-gray-500 uppercase">
+                      Contact Phone *
+                    </label>
+                    <span className="text-[10px] font-semibold text-dojo-green">
+                      Auto-filled from Sensei
+                    </span>
+                  </div>
                   <input
                     required
                     type="tel"

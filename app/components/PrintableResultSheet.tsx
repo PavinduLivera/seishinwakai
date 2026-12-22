@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from "react";
 import {
+  GRADING_LETTER_SCALE,
   GradingEvent,
   GradingResult,
   Player,
-  getEventExaminers,
+  formatGradingResultLabel,
+  formatMarkToGradeLetter,
+  getWGradeComponents,
+  resolveEffectiveGradingResult,
 } from "@/lib/types";
 import { buildPlayerQrValue, generateQrDataUrl } from "@/lib/qrIdentity";
 
@@ -97,7 +101,7 @@ export default function PrintableResultSheet({
 
             <div>
               <span className="text-[10px] uppercase tracking-wider text-zinc-400 block">
-                Registration No
+                Membership No
               </span>
               <span className="font-mono text-sm font-semibold text-zinc-950 mt-0.5 block">
                 {player.reg_no}
@@ -153,26 +157,25 @@ export default function PrintableResultSheet({
               </p>
             ) : (
               <div className="overflow-x-auto print:overflow-visible -mx-1 px-1 print:mx-0 print:px-0">
-              <table className="w-full min-w-[520px] sm:min-w-0 print:min-w-0 text-left border-collapse text-xs">
+              <table className="w-full min-w-[560px] sm:min-w-0 print:min-w-0 text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b-2 border-zinc-900 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                    <th className="py-2.5 pr-4">Examination</th>
-                    <th className="py-2.5 px-3">Previous</th>
-                    <th className="py-2.5 px-3">Awarded</th>
-                    <th className="py-2.5 px-3">Certificate No</th>
-                    <th className="py-2.5 pl-3 text-right">Result</th>
+                    <th className="py-2.5 pr-3">Examination</th>
+                    <th className="py-2.5 px-2">Awarded Rank</th>
+                    <th className="py-2.5 px-2 text-center">Kihon</th>
+                    <th className="py-2.5 px-2 text-center">Shitei Kata</th>
+                    <th className="py-2.5 px-2 text-center">Sentei Kata</th>
+                    <th className="py-2.5 px-2 text-center">Kumite</th>
+                    <th className="py-2.5 pl-2 text-right">Result</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200">
                   {results.map((res) => {
                     const ev = eventMap.get(res.grading_event_id);
-                    const examiners = ev ? getEventExaminers(ev) : [];
-                    const isMerit = res.result === "merit";
-                    const isPass = res.result === "pass" || isMerit;
 
                     return (
                       <tr key={res.id}>
-                        <td className="py-4 pr-4 align-top">
+                        <td className="py-3.5 pr-3 align-top">
                           <p className="font-semibold text-zinc-950">
                             {ev?.title || "Grading Examination"}
                           </p>
@@ -180,10 +183,9 @@ export default function PrintableResultSheet({
                             {ev?.grading_date}
                             {ev?.venue ? ` • ${ev.venue}` : ""}
                           </p>
-                          {examiners.length > 0 && (
-                            <p className="text-[11px] text-zinc-400 mt-0.5">
-                              Examiner{examiners.length > 1 ? "s" : ""}:{" "}
-                              {examiners.join(", ")}
+                          {res.certificate_no && (
+                            <p className="font-mono text-[10px] text-zinc-500 mt-0.5">
+                              Cert: {res.certificate_no}
                             </p>
                           )}
                           {res.remarks && (
@@ -192,31 +194,60 @@ export default function PrintableResultSheet({
                             </p>
                           )}
                         </td>
-                        <td className="py-4 px-3 align-top text-zinc-600">
-                          {res.previous_belt}
+                        <td className="py-3.5 px-2 align-top">
+                          <p className="font-semibold text-zinc-950">
+                            {res.awarded_belt}
+                          </p>
+                          <p className="text-[10px] text-zinc-400 mt-0.5">
+                            From: {res.previous_belt}
+                          </p>
                         </td>
-                        <td className="py-4 px-3 align-top font-semibold text-zinc-950">
-                          {res.awarded_belt}
+                        <td className="py-3.5 px-2 align-top text-center font-mono font-bold text-zinc-900">
+                          {formatMarkToGradeLetter(res.kihon)}
                         </td>
-                        <td className="py-4 px-3 align-top font-mono text-zinc-700">
-                          {res.certificate_no || "Pending"}
-                        </td>
-                        <td className="py-4 pl-3 align-top text-right">
-                          <span
-                            className={`font-bold uppercase text-[11px] ${
-                              isMerit
-                                ? "text-purple-700"
-                                : isPass
-                                ? "text-[#059c40]"
-                                : "text-[#d22b2b]"
-                            }`}
-                          >
-                            {isMerit
-                              ? "Merit Pass"
-                              : isPass
-                              ? "Passed"
-                              : res.result}
+                        <td className="py-3.5 px-2 align-top text-center">
+                          <span className="font-mono font-bold text-zinc-900 block">
+                            {formatMarkToGradeLetter(res.shitei_kata)}
                           </span>
+                          {res.shitei_kata_name && (
+                            <span className="text-[10px] text-zinc-500 block mt-0.5">
+                              {res.shitei_kata_name}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-2 align-top text-center">
+                          <span className="font-mono font-bold text-zinc-900 block">
+                            {formatMarkToGradeLetter(res.sentei_kata)}
+                          </span>
+                          {res.sentei_kata_name && (
+                            <span className="text-[10px] text-zinc-500 block mt-0.5">
+                              {res.sentei_kata_name}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-2 align-top text-center font-mono font-bold text-zinc-900">
+                          {formatMarkToGradeLetter(res.kumite)}
+                        </td>
+                        <td className="py-3.5 pl-2 align-top text-right">
+                          {(() => {
+                            const effectiveStatus =
+                              resolveEffectiveGradingResult(res);
+                            return (
+                              <span
+                                className={`font-bold uppercase text-[11px] whitespace-nowrap ${
+                                  effectiveStatus === "pass"
+                                    ? "text-[#059c40]"
+                                    : effectiveStatus === "provisional_pass"
+                                    ? "text-blue-700"
+                                    : effectiveStatus === "absent"
+                                    ? "text-zinc-500"
+                                    : "text-[#d22b2b]"
+                                }`}
+                              >
+                                {formatGradingResultLabel(effectiveStatus)}
+                              </span>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );
@@ -225,6 +256,71 @@ export default function PrintableResultSheet({
               </table>
               </div>
             )}
+
+            {/* Grading Scale / Letter Grade Range Legend */}
+            <div className="mt-6 border border-zinc-200 rounded-lg px-4 py-3 bg-zinc-50/70 print:bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                <span className="font-bold uppercase tracking-[0.14em] text-zinc-500">
+                  Grading Scale
+                </span>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                  {GRADING_LETTER_SCALE.map((item) => (
+                    <span
+                      key={item.letter}
+                      className="inline-flex items-center gap-1.5 font-mono text-zinc-800"
+                    >
+                      <strong className="font-black text-zinc-950">
+                        {item.letter}
+                      </strong>
+                      <span className="text-zinc-500">: {item.range}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Official Bilingual Notice for Provisional Pass */}
+            {results.some(
+              (r) => resolveEffectiveGradingResult(r) === "provisional_pass"
+            ) && (() => {
+              const wSections = Array.from(
+                new Set(results.flatMap((r) => getWGradeComponents(r)))
+              );
+              return (
+                <div className="mt-4 border border-blue-200 bg-blue-50/50 rounded-lg px-4 py-3.5 space-y-2 text-[11px] leading-relaxed">
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-bold uppercase tracking-wider text-blue-900 text-[10px]">
+                        PROVISIONAL PASS
+                      </p>
+                      {wSections.length > 0 && (
+                        <span className="text-[10px] font-bold text-red-700">
+                          W Grade Section{wSections.length > 1 ? "s" : ""}:{" "}
+                          {wSections.join(", ")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-zinc-700 mt-0.5">
+                      Awarded subject to successful completion of the remaining examination requirements within the prescribed period.{" "}
+                      <strong className="text-zinc-950">
+                        Candidates who received a &apos;W&apos; grade in one or more sections must re-sit the grading examination next year.
+                      </strong>
+                    </p>
+                  </div>
+                  <div className="pt-2 border-t border-blue-200/70">
+                    <p className="font-bold text-blue-900 text-[11px]">
+                      තාවකාලික සමත්භාවය (කොන්දේසි සහිත)
+                    </p>
+                    <p className="text-zinc-700 mt-0.5">
+                      නියමිත කාලසීමාව තුළ ඉතිරි පරීක්ෂණ අවශ්‍යතා සාර්ථකව සම්පූර්ණ කිරීමේ කොන්දේසිය මත ප්‍රදානය කරනු ලැබේ.{" "}
+                      <strong className="text-zinc-950">
+                        එක් කොටසකට හෝ &apos;W&apos; ප්‍රතිඵලයක් ලැබී ඇති අපේක්ෂකයින් ලබන වසරේදී නැවත ශ්‍රේණිගත කිරීමේ පරීක්ෂණයට (Grading) පෙනී සිටිය යුතුය.
+                      </strong>
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -235,7 +331,7 @@ export default function PrintableResultSheet({
               This is a computer-generated official statement of examination results. No signature is required.
             </p>
             <p className="text-zinc-400">
-              Japan Karate Do Shotokan Ryu Seishinwakai • Sri Lanka
+              Japan Karate Do Shotokan Ryu Seishinwakai • Sri Lanka • SLKF Reg. No: SLKF/AFF/244
             </p>
           </div>
           <span className="font-mono text-zinc-400 shrink-0">

@@ -3,19 +3,29 @@
 import {
   ApprovalRequest,
   BeltRank,
+  BlackBeltCertificate,
   CalendarEvent,
   DojoBranch,
   GradingEvent,
   GradingResult,
   InstructorAccount,
+  Member,
   Player,
+  PlayerAchievement,
+  SchoolAchievement,
   SiteMediaConfig,
   SiteMediaSlot,
   SiteReview,
   StoreOrder,
   StoreProduct,
   OrderStatus,
+  VerifiedBlackBeltCertificate,
+  getEventExaminers,
+  isBlackBelt,
+  isEligibleForInstructor,
+  isAssociationMember,
   normalizeBeltRank,
+  normalizeGradingResultStatus,
 } from "./types";
 
 const STORAGE_KEYS = {
@@ -30,106 +40,16 @@ const STORAGE_KEYS = {
   REVIEWS: "swk_site_reviews_v1",
   SITE_MEDIA: "swk_site_media_v1",
   CALENDAR: "swk_year_calendar_v1",
+  SCHOOL_ACHIEVEMENTS: "swk_school_achievements_v1",
   AUTH: "swk_admin_demo_auth_v1",
   INSTRUCTOR_AUTH: "swk_instructor_demo_auth_v1",
   STUDENT_AUTH: "swk_student_demo_auth_v1",
+  DEMO_DATA_ENABLED: "swk_demo_data_enabled_v1",
+  DEMO_PURGED_V2: "swk_demo_purged_v2",
+  MEMBERSHIP_START_NUM: "swk_membership_start_num_v1",
 } as const;
 
-export const INITIAL_CALENDAR_EVENTS: CalendarEvent[] = [
-  {
-    id: "cal-2026-dec-grading",
-    title: "December Kyu & Dan Grading Examination",
-    date: "2026-12-20",
-    category: "grading",
-    venue: "YMCA Auditorium, Moratuwa",
-    dojo_name: "All Dojos",
-    description: "Annual year-end Kyu & Dan belt grading conducted by Chief Examiner Shihan S C Herath.",
-    is_public: true,
-  },
-  {
-    id: "cal-2027-jan-opening",
-    title: "2027 New Year First Training & Kagami Biraki",
-    date: "2027-01-04",
-    category: "camp",
-    venue: "Hombo Dojo - Piliyandala",
-    dojo_name: "All Dojos",
-    description: "Traditional New Year opening training session for all Seishinwakai branches.",
-    is_public: true,
-  },
-  {
-    id: "cal-2027-feb-camp",
-    title: "WKF Kumite & Kata Refereeing Seminar",
-    date: "2027-02-14",
-    category: "camp",
-    venue: "Hombo Dojo - Piliyandala",
-    dojo_name: "All Dojos",
-    description: "Special competition preparation seminar for junior and senior squad athletes.",
-    is_public: true,
-  },
-  {
-    id: "cal-2027-apr-grading",
-    title: "April 1st Term Kyu Grading Examination",
-    date: "2027-04-04",
-    category: "grading",
-    venue: "Hombo Dojo - Piliyandala",
-    dojo_name: "All Dojos",
-    description: "First term belt grading for eligible White to Brown belt students.",
-    is_public: true,
-  },
-  {
-    id: "cal-2027-apr-holiday",
-    title: "Sinhala & Tamil New Year Dojo Break",
-    date: "2027-04-12",
-    end_date: "2027-04-18",
-    category: "holiday",
-    venue: "All Branches Closed",
-    dojo_name: "All Dojos",
-    description: "Regular classes resume on Monday, April 19.",
-    is_public: true,
-  },
-  {
-    id: "cal-2027-jun-tournament",
-    title: "Western Province Karate Championship",
-    date: "2027-06-19",
-    end_date: "2027-06-20",
-    category: "tournament",
-    venue: "Sugathadasa Indoor Stadium, Colombo",
-    dojo_name: "All Dojos",
-    description: "Provincial Kata & Kumite championship for Under-10 through Senior divisions.",
-    is_public: true,
-  },
-  {
-    id: "cal-2027-aug-grading",
-    title: "August 2nd Term Kyu Grading Examination",
-    date: "2027-08-22",
-    category: "grading",
-    venue: "YMCA Auditorium, Moratuwa",
-    dojo_name: "All Dojos",
-    description: "Mid-year belt grading examination for all Seishinwakai students.",
-    is_public: true,
-  },
-  {
-    id: "cal-2027-oct-tournament",
-    title: "Seishinwakai All-Island Open Championship",
-    date: "2027-10-16",
-    end_date: "2027-10-17",
-    category: "tournament",
-    venue: "Sugathadasa Indoor Stadium, Colombo",
-    dojo_name: "All Dojos",
-    description: "Flagship annual national tournament hosted by Japan Karate Seishinwakai.",
-    is_public: true,
-  },
-  {
-    id: "cal-2027-dec-grading",
-    title: "December Annual Kyu & Black Belt Dan Grading",
-    date: "2027-12-19",
-    category: "grading",
-    venue: "Hombo Dojo - Piliyandala",
-    dojo_name: "All Dojos",
-    description: "Year-end Kyu and 1st–3rd Dan Black Belt examination.",
-    is_public: true,
-  },
-];
+export const INITIAL_CALENDAR_EVENTS: CalendarEvent[] = [];
 
 export const INITIAL_SITE_MEDIA: SiteMediaConfig = {
   heroImage: "/Hero-Image.jpg",
@@ -141,98 +61,39 @@ export const INITIAL_SITE_MEDIA: SiteMediaConfig = {
   aboutAssistantImage: "/coaches/sensei-thilini.jpg",
 };
 
-export const INITIAL_REVIEWS: SiteReview[] = [
-  {
-    id: "rev-1",
-    name: "Kasun Perera",
-    role: "Parent of Student",
-    text: "My son's discipline and focus improved significantly after joining this Dojo. The Senseis are very professional and caring.",
-    rating: 5,
-    image: "https://i.pravatar.cc/150?u=kasun",
-    is_visible: true,
-  },
-  {
-    id: "rev-2",
-    name: "Dilini Silva",
-    role: "Adult Student",
-    text: "As a woman, the self-defense techniques I learned here gave me immense confidence. Great atmosphere for training!",
-    rating: 5,
-    image: "https://i.pravatar.cc/150?u=dilini",
-    is_visible: true,
-  },
-  {
-    id: "rev-3",
-    name: "Rohan Abeyrathne",
-    role: "Parent",
-    text: "The best karate dojo in Panadura. They balance traditional values with modern sport karate perfectly.",
-    rating: 5,
-    image: "https://i.pravatar.cc/150?u=rohan",
-    is_visible: true,
-  },
-  {
-    id: "rev-4",
-    name: "Nadeesha Fernando",
-    role: "Parent of Junior Medalist",
-    text: "Excellent coaching and structured grading preparation. My daughter loves every training session at Seishinwakai!",
-    rating: 5,
-    image: "https://i.pravatar.cc/150?u=nadeesha",
-    is_visible: true,
-  },
-];
+export const INITIAL_REVIEWS: SiteReview[] = [];
 
-export const INITIAL_APPROVALS: ApprovalRequest[] = [
-  {
-    id: "req-1",
-    full_name: "Nethmi Rajapaksa",
-    dob: "2014-03-18",
-    gender: "Female",
-    phone: "0719876543",
-    guardian_name: "Saman Rajapaksa",
-    dojo_id: 1,
-    dojo_name: "Hombo Dojo - Piliyandala",
-    sensei_name: "Shihan Samuel Chaminda Herath",
-    previous_experience: "Beginner — interested in kids Kata class",
-    status: "pending",
-    submitted_at: "2026-12-16T09:15:00Z",
-  },
-  {
-    id: "req-2",
-    full_name: "Chamindu Jayasinghe",
-    dob: "2010-11-05",
-    gender: "Male",
-    phone: "0775544332",
-    guardian_name: "Anura Jayasinghe",
-    dojo_id: 2,
-    dojo_name: "YMCA Branch - Moratuwa",
-    sensei_name: "Sensei Pavindu Livera",
-    previous_experience: "School Karate team (1 year)",
-    status: "pending",
-    submitted_at: "2026-12-16T14:40:00Z",
-  },
-  {
-    id: "req-3",
-    full_name: "Hasini Wijesinghe",
-    dob: "2012-07-29",
-    gender: "Female",
-    phone: "0761122334",
-    guardian_name: "Pradeep Wijesinghe",
-    dojo_id: 3,
-    dojo_name: "Dehiwala Dojo",
-    sensei_name: "Sensei Tharidu Eranda",
-    previous_experience: "Beginner",
-    status: "pending",
-    submitted_at: "2026-12-17T01:10:00Z",
-  },
-];
+export const INITIAL_APPROVALS: ApprovalRequest[] = [];
+
+export const HARDCODED_DOJO_IDS = new Set<number>([1, 2, 3]);
+export const HARDCODED_INSTRUCTOR_IDS = new Set<string>([
+  "ins-1",
+  "ins-2",
+  "ins-3",
+  "ins-4",
+  "ins-5",
+  "ins-6",
+]);
+
+export function isHardcodedDojo(id: number): boolean {
+  return HARDCODED_DOJO_IDS.has(id);
+}
+
+export function isHardcodedInstructor(id: string): boolean {
+  return HARDCODED_INSTRUCTOR_IDS.has(id);
+}
 
 export const INITIAL_DOJOS: DojoBranch[] = [
   {
     id: 1,
     name: "Hombo Dojo - Piliyandala",
+    branch_type: "private_dojo",
     senseiName: "Shihan Samuel Chaminda Herath",
+    senseiId: "s-c-herath",
     address: "123 Galle Road, Piliyandala",
     phone: "+94779188042",
     mapLink: "https://maps.app.goo.gl/WWatjJQidTrdjrLx8?g_st=ic",
+    image: "/Hero-Image.jpg",
     sessions: [
       { day: "Monday", time: "4:00 PM - 6:30 PM", focus: "Kata" },
       { day: "Tuesday", time: "4:00 PM - 6:30 PM", focus: "Kids Kata" },
@@ -248,10 +109,13 @@ export const INITIAL_DOJOS: DojoBranch[] = [
   {
     id: 2,
     name: "YMCA Branch - Moratuwa",
+    branch_type: "private_dojo",
     senseiName: "Sensei Pavindu Livera",
+    senseiId: "pavindu-livera",
     address: "New Galle Road, Moratuwa",
     phone: "+94766059600",
     mapLink: "https://maps.app.goo.gl/14mRgbp2YYwnqi6F6?g_st=ic",
+    image: "/Hero-Image.jpg",
     sessions: [
       { day: "Thursday", time: "4:00 PM - 6:00 PM", focus: "Kata" },
       { day: "Saturday", time: "7:30 AM - 9:00 AM", focus: "Kumite" },
@@ -262,10 +126,13 @@ export const INITIAL_DOJOS: DojoBranch[] = [
   {
     id: 3,
     name: "Dehiwala Dojo",
+    branch_type: "private_dojo",
     senseiName: "Sensei Tharidu Eranda",
+    senseiId: "tharidu-eranda",
     address: "Kawdana Road, Dehiwala",
     phone: "+94701074489",
     mapLink: "https://maps.app.goo.gl/wYkRcEfEGpPzzVss8",
+    image: "/Hero-Image.jpg",
     sessions: [
       { day: "Tuesday", time: "4:00 PM - 6:00 PM", focus: "Kata" },
       { day: "Saturday", time: "1:30 PM - 3:00 PM", focus: "Kumite" },
@@ -279,10 +146,10 @@ export const INITIAL_INSTRUCTORS: InstructorAccount[] = [
   {
     id: "ins-1",
     instructor_code: "SWK-INS-001",
-    email: "shihan@seishinwakai.lk",
-    password: "instructor123",
+    email: "seishinwakai@gmail.com",
+    password: "Admin@sc89@",
     name: "Shihan Samuel Chaminda Herath",
-    rank: "5th Dan Black Belt",
+    rank: "5th Dan - Black",
     role: "Founder & Chief Instructor",
     phone: "0779188042",
     dojo_name: "Hombo Dojo - Piliyandala",
@@ -294,7 +161,7 @@ export const INITIAL_INSTRUCTORS: InstructorAccount[] = [
     email: "thilini@seishinwakai.lk",
     password: "instructor123",
     name: "Sensei P. Thilini Priyangani Kulathunga",
-    rank: "4th Dan Black Belt",
+    rank: "4th Dan - Black",
     role: "Assistant Chief Instructor",
     phone: "0771514526",
     dojo_name: "Hombo Dojo - Piliyandala",
@@ -306,8 +173,8 @@ export const INITIAL_INSTRUCTORS: InstructorAccount[] = [
     email: "pavindu@seishinwakai.lk",
     password: "instructor123",
     name: "Sensei Pavindu Livera",
-    rank: "2nd Dan Black Belt",
-    role: "Junior Instructor",
+    rank: "2nd Dan - Black",
+    role: "Branch Instructor",
     phone: "0766059600",
     dojo_name: "YMCA Branch - Moratuwa",
     status: "active",
@@ -318,8 +185,8 @@ export const INITIAL_INSTRUCTORS: InstructorAccount[] = [
     email: "tharidu@seishinwakai.lk",
     password: "instructor123",
     name: "Sensei Tharidu Eranda",
-    rank: "2nd Dan Black Belt",
-    role: "Junior Instructor",
+    rank: "2nd Dan - Black",
+    role: "Branch Instructor",
     phone: "0701074489",
     dojo_name: "Dehiwala Dojo",
     status: "active",
@@ -330,7 +197,7 @@ export const INITIAL_INSTRUCTORS: InstructorAccount[] = [
     email: "olan@seishinwakai.lk",
     password: "instructor123",
     name: "Sensei S Olan Bermil Fernando",
-    rank: "2nd Dan Black Belt",
+    rank: "2nd Dan - Black",
     role: "Junior Instructor",
     phone: "0789901480",
     dojo_name: "Hombo Dojo - Piliyandala",
@@ -342,374 +209,295 @@ export const INITIAL_INSTRUCTORS: InstructorAccount[] = [
     email: "sandula@seishinwakai.lk",
     password: "instructor123",
     name: "Sensei Sandula Sewmin Fonseka",
-    rank: "2nd Dan Black Belt",
+    rank: "2nd Dan - Black",
     role: "Junior Instructor",
     phone: "0743544108",
-    dojo_name: "Hombo Dojo - Piliyandala",
+    dojo_name: "",
     status: "active",
   },
 ];
 
-export const INITIAL_PRODUCTS: StoreProduct[] = [
-  {
-    id: 1,
-    name: "Seishinwakai Karate Gi (Heavyweight)",
-    price: 8500,
-    instructor_price: 7000,
-    category: "Uniforms",
-    sizes: ["120cm", "130cm", "140cm", "150cm", "160cm", "170cm", "180cm"],
-    image: "/store/gi.jpg",
-  },
-  {
-    id: 2,
-    name: "WKF Approved Kumite Gloves (Red)",
-    price: 4200,
-    instructor_price: 3500,
-    category: "Protection",
-    sizes: ["S", "M", "L", "XL"],
-    image: "/store/gloves-red.jpg",
-  },
-  {
-    id: 3,
-    name: "WKF Approved Kumite Gloves (Blue)",
-    price: 4200,
-    instructor_price: 3500,
-    category: "Protection",
-    sizes: ["S", "M", "L", "XL"],
-    image: "/store/gloves-blue.jpg",
-  },
-  {
-    id: 4,
-    name: "Shin & Instep Guards",
-    price: 6500,
-    instructor_price: 5400,
-    category: "Protection",
-    sizes: ["S", "M", "L"],
-    image: "/store/shin-guards.jpg",
-  },
-  {
-    id: 5,
-    name: "Official Dojo T-Shirt (Black)",
-    price: 2500,
-    instructor_price: 2000,
-    category: "Apparel",
-    sizes: ["S", "M", "L", "XL", "XXL"],
-    image: "/store/tshirt.jpg",
-  },
-  {
-    id: 6,
-    name: "Karate Sports Bag",
-    price: 5500,
-    instructor_price: 4500,
-    category: "Accessories",
-    sizes: [],
-    image: "/store/bag.jpg",
-  },
-];
+export const INITIAL_PRODUCTS: StoreProduct[] = [];
 
-export const INITIAL_PLAYERS: Player[] = [
-  {
-    id: "pl-1",
-    reg_no: "SWK-2026-001",
-    full_name: "Kavindu Perera",
-    dob: "2011-04-12",
-    gender: "Male",
-    phone: "0771234567",
-    guardian_name: "Nimal Perera",
-    dojo_id: 1,
-    dojo_name: "Hombo Dojo - Piliyandala",
-    sensei_name: "Shihan S C Herath",
-    current_belt: "6th Kyu - Green",
-    joined_date: "2024-02-10",
-    status: "active",
-    notes: "Strong Kata performance; selected for district squad.",
-  },
-  {
-    id: "pl-2",
-    reg_no: "SWK-2026-002",
-    full_name: "Senuli Fernando",
-    dob: "2013-08-22",
-    gender: "Female",
-    phone: "0762345678",
-    guardian_name: "Chamara Fernando",
-    dojo_id: 2,
-    dojo_name: "YMCA Branch - Moratuwa",
-    sensei_name: "Sensei Pavindu Livera",
-    current_belt: "7th Kyu - Orange",
-    joined_date: "2024-06-15",
-    status: "active",
-    notes: "Consistent attendance and sharp Kihon.",
-  },
-  {
-    id: "pl-3",
-    reg_no: "SWK-2026-003",
-    full_name: "Dineth Silva",
-    dob: "2009-01-19",
-    gender: "Male",
-    phone: "0713456789",
-    guardian_name: "Ruwan Silva",
-    dojo_id: 1,
-    dojo_name: "Hombo Dojo - Piliyandala",
-    sensei_name: "Shihan S C Herath",
-    current_belt: "3rd Kyu - Brown",
-    joined_date: "2022-03-05",
-    status: "active",
-    notes: "Preparing for 1st Dan Black Belt examination.",
-  },
-  {
-    id: "pl-4",
-    reg_no: "SWK-2026-004",
-    full_name: "Methmi Jayawardena",
-    dob: "2012-11-03",
-    gender: "Female",
-    phone: "0704567890",
-    guardian_name: "Sunil Jayawardena",
-    dojo_id: 3,
-    dojo_name: "Dehiwala Dojo",
-    sensei_name: "Sensei Tharidu Eranda",
-    current_belt: "5th Kyu - Blue",
-    joined_date: "2023-09-12",
-    status: "active",
-    notes: "All-Island Junior Kumite Bronze Medalist.",
-  },
-  {
-    id: "pl-5",
-    reg_no: "SWK-2026-005",
-    full_name: "Tharusha Wickramasinghe",
-    dob: "2014-05-27",
-    gender: "Male",
-    phone: "0778899001",
-    guardian_name: "Pradeep Wickramasinghe",
-    dojo_id: 2,
-    dojo_name: "YMCA Branch - Moratuwa",
-    sensei_name: "Sensei Pavindu Livera",
-    current_belt: "9th Kyu - Yellow",
-    joined_date: "2025-01-20",
-    status: "active",
-  },
-  {
-    id: "pl-6",
-    reg_no: "SWK-2026-006",
-    full_name: "Ishara Bandara",
-    dob: "2007-09-14",
-    gender: "Male",
-    phone: "0776655443",
-    dojo_id: 1,
-    dojo_name: "Hombo Dojo - Piliyandala",
-    sensei_name: "Shihan S C Herath",
-    current_belt: "1st Dan - Black",
-    joined_date: "2020-07-01",
-    status: "active",
-    notes: "Senior assistant during junior training sessions.",
-  },
-];
+export const INITIAL_PLAYERS: Player[] = [];
 
-export const INITIAL_GRADINGS: GradingEvent[] = [
-  {
-    id: "gr-2026-aug",
-    title: "2026 August Kyu Grading Examination",
-    grading_date: "2026-08-23",
-    venue: "Hombo Dojo, Piliyandala",
-    examiner: "Shihan S C Herath (5th Dan)",
-    examiners: ["Shihan S C Herath (5th Dan)"],
-    is_published: true,
-    created_at: "2026-08-01T08:00:00Z",
-  },
-  {
-    id: "gr-2026-dec",
-    title: "2026 December Kyu & Dan Grading",
-    grading_date: "2026-12-20",
-    venue: "YMCA Auditorium, Moratuwa",
-    examiner:
-      "Shihan S C Herath (5th Dan), Sensei P. Thilini Priyangani Kulathunga (4th Dan)",
-    examiners: [
-      "Shihan S C Herath (5th Dan)",
-      "Sensei P. Thilini Priyangani Kulathunga (4th Dan)",
-    ],
-    is_published: false,
-    created_at: "2026-11-15T09:30:00Z",
-  },
-];
+export const INITIAL_GRADINGS: GradingEvent[] = [];
 
-export const INITIAL_RESULTS: GradingResult[] = [
-  {
-    id: "res-1",
-    grading_event_id: "gr-2026-aug",
-    player_id: "pl-1",
-    reg_no: "SWK-2026-001",
-    player_name: "Kavindu Perera",
-    dojo_name: "Hombo Dojo - Piliyandala",
-    previous_belt: "7th Kyu - Orange",
-    applied_belt: "6th Kyu - Green",
-    result: "merit",
-    awarded_belt: "6th Kyu - Green",
-    certificate_no: "SWK-2026-08-001",
-    remarks: "Excellent Heian Sandan & crisp stances.",
-  },
-  {
-    id: "res-2",
-    grading_event_id: "gr-2026-aug",
-    player_id: "pl-2",
-    reg_no: "SWK-2026-002",
-    player_name: "Senuli Fernando",
-    dojo_name: "YMCA Branch - Moratuwa",
-    previous_belt: "8th Kyu - Yellow",
-    applied_belt: "7th Kyu - Orange",
-    result: "pass",
-    awarded_belt: "7th Kyu - Orange",
-    certificate_no: "SWK-2026-08-002",
-    remarks: "Good spirit and clean Kihon combinations.",
-  },
-  {
-    id: "res-3",
-    grading_event_id: "gr-2026-aug",
-    player_id: "pl-4",
-    reg_no: "SWK-2026-004",
-    player_name: "Methmi Jayawardena",
-    dojo_name: "Dehiwala Dojo",
-    previous_belt: "6th Kyu - Green",
-    applied_belt: "5th Kyu - Blue",
-    result: "merit",
-    awarded_belt: "5th Kyu - Blue",
-    certificate_no: "SWK-2026-08-003",
-    remarks: "Outstanding Kumite control and timing.",
-  },
-  {
-    id: "res-4",
-    grading_event_id: "gr-2026-aug",
-    player_id: "pl-5",
-    reg_no: "SWK-2026-005",
-    player_name: "Tharusha Wickramasinghe",
-    dojo_name: "YMCA Branch - Moratuwa",
-    previous_belt: "10th Kyu - White",
-    applied_belt: "9th Kyu - Yellow",
-    result: "pass",
-    awarded_belt: "9th Kyu - Yellow",
-    certificate_no: "SWK-2026-08-004",
-    remarks: "Solid fundamentals; keep improving Kiai.",
-  },
-  {
-    id: "res-5",
-    grading_event_id: "gr-2026-dec",
-    player_id: "pl-3",
-    reg_no: "SWK-2026-003",
-    player_name: "Dineth Silva",
-    dojo_name: "Hombo Dojo - Piliyandala",
-    previous_belt: "3rd Kyu - Brown",
-    applied_belt: "2nd Kyu - Brown",
-    result: "pending",
-    awarded_belt: "3rd Kyu - Brown",
-    certificate_no: "",
-    remarks: "Registered for December examination.",
-  },
-];
+export const INITIAL_RESULTS: GradingResult[] = [];
 
-export const INITIAL_ORDERS: StoreOrder[] = [
-  {
-    id: "ORD-2026-102",
-    order_type: "instructor",
-    pricing_tier: "instructor",
-    instructor_id: "ins-3",
-    instructor_code: "SWK-INS-003",
-    player_name: "Sensei Pavindu Livera",
-    contact_number: "0766059600",
-    dojo_branch: "YMCA Branch - Moratuwa",
-    sensei_name: "Sensei Pavindu Livera",
-    items: [
-      {
-        name: "Seishinwakai Karate Gi (Heavyweight)",
-        size: "170cm",
-        qty: 2,
-        price: 7000,
-        regular_price: 8500,
-      },
-      {
-        name: "WKF Approved Kumite Gloves (Red)",
-        size: "L",
-        qty: 2,
-        price: 3500,
-        regular_price: 4200,
-      },
-    ],
-    total_amount: 21000,
-    status: "pending",
-    created_at: "2026-12-15T11:20:00Z",
-  },
-  {
-    id: "ORD-2026-101",
-    order_type: "player",
-    pricing_tier: "standard",
-    player_id: "pl-1",
-    player_reg_no: "SWK-2026-001",
-    player_name: "Kavindu Perera",
-    contact_number: "0771234567",
-    dojo_branch: "Hombo Dojo - Piliyandala",
-    sensei_name: "Shihan S C Herath",
-    items: [
-      { name: "Seishinwakai Official Karate Gi", size: "160cm", qty: 1, price: 8500 },
-      { name: "WKF Approved Hand Mitts (Red)", size: "M", qty: 1, price: 4200 },
-    ],
-    total_amount: 12700,
-    status: "pending",
-    created_at: "2026-12-14T10:15:00Z",
-  },
-  {
-    id: "ORD-2026-100",
-    order_type: "player",
-    pricing_tier: "standard",
-    player_id: "pl-2",
-    player_reg_no: "SWK-2026-002",
-    player_name: "Senuli Fernando",
-    contact_number: "0762345678",
-    dojo_branch: "YMCA Branch - Moratuwa",
-    sensei_name: "Sensei Pavindu Livera",
-    items: [
-      { name: "Seishinwakai Official T-Shirt", size: "S", qty: 2, price: 2500 },
-    ],
-    total_amount: 5000,
-    status: "completed",
-    created_at: "2026-12-10T14:30:00Z",
-  },
-  {
-    id: "ORD-2026-099",
-    order_type: "player",
-    pricing_tier: "standard",
-    player_id: "pl-4",
-    player_reg_no: "SWK-2026-004",
-    player_name: "Methmi Jayawardena",
-    contact_number: "0704567890",
-    dojo_branch: "Dehiwala Dojo",
-    sensei_name: "Sensei Tharidu Eranda",
-    items: [
-      { name: "Shin & Instep Guards (Blue)", size: "M", qty: 1, price: 6500 },
-    ],
-    total_amount: 6500,
-    status: "pending",
-    created_at: "2026-12-12T09:05:00Z",
-  },
-];
+export const INITIAL_ORDERS: StoreOrder[] = [];
 
-function readStorage<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
+/**
+ * One-time clean migration: Purges all legacy demo data from browser localStorage
+ * while keeping ONLY the hardcoded Dojos & Instructors until real records replace them.
+ */
+function ensureDemoDataPurged(): void {
+  if (typeof window === "undefined") return;
   try {
-    const raw = window.localStorage.getItem(key);
+    if (window.localStorage.getItem(STORAGE_KEYS.DEMO_PURGED_V2) === "true") {
+      return;
+    }
+    const keysToReset = [
+      STORAGE_KEYS.DOJOS,
+      STORAGE_KEYS.PLAYERS,
+      STORAGE_KEYS.APPROVALS,
+      STORAGE_KEYS.INSTRUCTORS,
+      STORAGE_KEYS.PRODUCTS,
+      STORAGE_KEYS.GRADINGS,
+      STORAGE_KEYS.RESULTS,
+      STORAGE_KEYS.ORDERS,
+      STORAGE_KEYS.REVIEWS,
+      STORAGE_KEYS.CALENDAR,
+      STORAGE_KEYS.SCHOOL_ACHIEVEMENTS,
+      STORAGE_KEYS.STUDENT_AUTH,
+    ];
+    keysToReset.forEach((k) => {
+      window.localStorage.removeItem(k);
+      window.localStorage.removeItem(`${k}_clean`);
+    });
+    window.localStorage.setItem(STORAGE_KEYS.DEMO_DATA_ENABLED, "false");
+    window.localStorage.setItem(STORAGE_KEYS.DEMO_PURGED_V2, "true");
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isDemoDataEnabled(): boolean {
+  return false;
+}
+
+export function setDemoDataEnabled(_enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.DEMO_DATA_ENABLED, "false");
+    window.dispatchEvent(new Event("storage"));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getScopedStorageKey(key: string): string {
+  return key;
+}
+
+function readStorage<T>(
+  key: string,
+  defaultFallback: T,
+  _legacyCleanFallback?: T
+): T {
+  if (typeof window === "undefined") return defaultFallback;
+  ensureDemoDataPurged();
+  try {
+    const scopedKey = getScopedStorageKey(key);
+    const raw = window.localStorage.getItem(scopedKey);
     if (!raw) {
-      window.localStorage.setItem(key, JSON.stringify(fallback));
-      return fallback;
+      window.localStorage.setItem(scopedKey, JSON.stringify(defaultFallback));
+      return defaultFallback;
     }
     return JSON.parse(raw) as T;
   } catch {
-    return fallback;
+    return defaultFallback;
   }
 }
 
 function writeStorage<T>(key: string, data: T): void {
   if (typeof window === "undefined") return;
+  ensureDemoDataPurged();
   try {
-    window.localStorage.setItem(key, JSON.stringify(data));
+    const scopedKey = getScopedStorageKey(key);
+    window.localStorage.setItem(scopedKey, JSON.stringify(data));
   } catch (err) {
     console.error("Failed to save local admin data:", err);
   }
+}
+
+// --- Live Supabase Background Sync & Hydration ---
+export type SupabaseSyncStatus = "live" | "readonly" | "local";
+
+let lastSyncStatus: SupabaseSyncStatus = "local";
+
+export function getSupabaseSyncStatus(): SupabaseSyncStatus {
+  return lastSyncStatus;
+}
+
+function pushToSupabase(
+  table: string,
+  action: "upsert" | "upsert_many" | "delete" | "delete_many" | "soft_delete",
+  payload: unknown
+): void {
+  if (typeof window === "undefined") return;
+  void fetch("/api/db/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ table, action, payload }),
+  })
+    .then(async (res) => {
+      if (res.ok) {
+        lastSyncStatus = "live";
+      } else {
+        const errBody = await res.json().catch(() => ({}));
+        console.warn(
+          `[Supabase Sync] ${action} on "${table}" failed (${res.status}):`,
+          (errBody as { error?: string }).error || res.statusText
+        );
+      }
+    })
+    .catch(() => {
+      // Keep local optimistic state intact when offline or unconfigured
+    });
+}
+
+/**
+ * Hydrates local browser cache from Supabase Postgres:
+ * - scope = "public": uses Edge-Cached GET /api/public/bootstrap (60s CDN cache)
+ * - scope = "full": uses live GET /api/db/sync for /admin & /portal & /results
+ */
+export async function hydrateFromSupabase(
+  scope: "public" | "full"
+): Promise<{ status: SupabaseSyncStatus }> {
+  if (typeof window === "undefined") return { status: "local" };
+  ensureDemoDataPurged();
+
+  try {
+    const endpoint =
+      scope === "public" ? "/api/public/bootstrap" : "/api/db/sync";
+    const res = await fetch(endpoint, {
+      cache: scope === "full" ? "no-store" : "default",
+    });
+    if (!res.ok) {
+      lastSyncStatus = "local";
+      return { status: "local" };
+    }
+
+    const json = (await res.json()) as {
+      configured?: boolean;
+      writable?: boolean;
+      errors?: Record<string, string>;
+      data?: {
+        dojos?: DojoBranch[] | null;
+        members?: Member[] | null;
+        instructors?: InstructorAccount[] | null;
+        grading_events?: GradingEvent[] | null;
+        grading_results?: GradingResult[] | null;
+        school_achievements?: SchoolAchievement[] | null;
+        products?: StoreProduct[] | null;
+        orders?: StoreOrder[] | null;
+        approval_requests?: ApprovalRequest[] | null;
+        calendar_events?: CalendarEvent[] | null;
+        site_reviews?: SiteReview[] | null;
+        site_media?: SiteMediaConfig | null;
+      } | null;
+    };
+
+    if (!json.configured || !json.data) {
+      lastSyncStatus = "local";
+      return { status: "local" };
+    }
+
+    const d = json.data;
+    if (Array.isArray(d.dojos) && d.dojos.length > 0) {
+      writeStorage(STORAGE_KEYS.DOJOS, d.dojos);
+    }
+    if (Array.isArray(d.instructors) && d.instructors.length > 0) {
+      writeStorage(STORAGE_KEYS.INSTRUCTORS, d.instructors);
+    }
+    if (Array.isArray(d.members)) {
+      writeStorage(STORAGE_KEYS.PLAYERS, d.members);
+    }
+    if (Array.isArray(d.grading_events)) {
+      writeStorage(STORAGE_KEYS.GRADINGS, d.grading_events);
+    }
+    if (Array.isArray(d.grading_results)) {
+      writeStorage(STORAGE_KEYS.RESULTS, d.grading_results);
+    }
+    if (Array.isArray(d.school_achievements)) {
+      writeStorage(STORAGE_KEYS.SCHOOL_ACHIEVEMENTS, d.school_achievements);
+    }
+    if (Array.isArray(d.products)) {
+      writeStorage(STORAGE_KEYS.PRODUCTS, d.products);
+    }
+    if (Array.isArray(d.orders)) {
+      writeStorage(STORAGE_KEYS.ORDERS, d.orders);
+    }
+    if (Array.isArray(d.approval_requests)) {
+      writeStorage(STORAGE_KEYS.APPROVALS, d.approval_requests);
+    }
+    if (Array.isArray(d.calendar_events)) {
+      writeStorage(STORAGE_KEYS.CALENDAR, d.calendar_events);
+    }
+    if (Array.isArray(d.site_reviews)) {
+      writeStorage(STORAGE_KEYS.REVIEWS, d.site_reviews);
+    }
+    if (d.site_media) {
+      writeStorage(STORAGE_KEYS.SITE_MEDIA, d.site_media);
+    }
+
+    const hasBlockingTableErrors =
+      Boolean(json.errors) &&
+      Object.keys(json.errors!).length >= 6;
+
+    if (json.errors && Object.keys(json.errors).length > 0) {
+      console.warn("[Supabase Sync] Table read errors:", json.errors);
+    }
+
+    lastSyncStatus =
+      hasBlockingTableErrors
+        ? "readonly"
+        : scope === "public"
+        ? "live"
+        : json.writable
+        ? "live"
+        : "readonly";
+
+    window.dispatchEvent(new Event("storage"));
+    return { status: lastSyncStatus };
+  } catch {
+    lastSyncStatus = "local";
+    return { status: "local" };
+  }
+}
+
+/**
+ * Pushes any locally-created records up to Supabase Postgres (useful right after
+ * connecting a brand-new Supabase database), then re-hydrates from live DB.
+ */
+export async function syncBidirectionalWithSupabase(): Promise<{
+  status: SupabaseSyncStatus;
+}> {
+  if (typeof window === "undefined") return { status: "local" };
+  const batches: { table: string; payload: unknown }[] = [
+    { table: "dojos", payload: getDojos() },
+    { table: "members", payload: getPlayers() },
+    { table: "instructors", payload: getInstructors() },
+    { table: "grading_events", payload: getGradingEvents() },
+    { table: "grading_results", payload: getGradingResults() },
+    { table: "school_achievements", payload: getSchoolAchievements(true) },
+    { table: "products", payload: getStoreProducts() },
+    { table: "orders", payload: getOrders() },
+    { table: "approval_requests", payload: getApprovalRequests() },
+    { table: "calendar_events", payload: getCalendarEvents() },
+    { table: "site_reviews", payload: getReviews() },
+  ];
+
+  for (const b of batches) {
+    if (Array.isArray(b.payload) && b.payload.length > 0) {
+      try {
+        await fetch("/api/db/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            table: b.table,
+            action: "upsert_many",
+            payload: b.payload,
+          }),
+        });
+      } catch {
+        // Ignore individual offline errors
+      }
+    }
+  }
+
+  return hydrateFromSupabase("full");
 }
 
 // --- Demo Auth Helpers (Swap with Supabase Auth later) ---
@@ -767,27 +555,28 @@ export function authenticateAdminPortal(
     return { error: "Please enter your Email / Instructor ID and Password." };
   }
 
-  // 1. Chief Instructor account (admin@seishinwakai.lk alias or SWK-INS-001)
+  // 1. Chief Instructor account (seishinwakai@gmail.com or SWK-INS-001)
   if (
-    cleanId === "admin@seishinwakai.lk" ||
-    cleanId === "shihan@seishinwakai.lk" ||
+    cleanId === "seishinwakai@gmail.com" ||
     cleanId === "swk-ins-001"
   ) {
     const chief = getInstructors().find(
       (i) => i.instructor_code.toUpperCase() === "SWK-INS-001"
     );
-    const storedChiefPass = chief?.password || "instructor123";
-    const isDefaultUntouched = storedChiefPass === "instructor123";
-    const passwordMatches =
-      cleanPass === storedChiefPass ||
-      (isDefaultUntouched && cleanPass === "admin123");
+    const storedChiefPass = chief?.password || "";
+    const isLegacyPlaceholder =
+      !storedChiefPass ||
+      storedChiefPass === "instructor123" ||
+      storedChiefPass === "admin123";
+    const expectedPass = isLegacyPlaceholder ? "Admin@sc89@" : storedChiefPass;
+    const passwordMatches = cleanPass === expectedPass;
 
     if (!passwordMatches) {
       return { error: "Incorrect password. Please try again." };
     }
 
     const chiefUser: DemoAdminUser = {
-      email: chief?.email || "admin@seishinwakai.lk",
+      email: "seishinwakai@gmail.com",
       name: chief?.name || "Shihan Samuel Chaminda Herath",
       role: "Chief Instructor",
       instructor_id: chief?.id,
@@ -859,7 +648,7 @@ export function verifyInstructorForPasswordReset(
 
   const instructors = getInstructors();
   const matched =
-    cleanId === "admin@seishinwakai.lk"
+    cleanId === "seishinwakai@gmail.com"
       ? instructors.find(
           (i) => i.instructor_code.toUpperCase() === "SWK-INS-001"
         )
@@ -992,7 +781,7 @@ export function authenticateStudentPortal(
   if (!matched) {
     return {
       error:
-        "Membership Number not found. Please check your Member ID (e.g. SWK-2026-001).",
+        "Membership Number not found. Please check your Membership No (e.g. JKS0001).",
     };
   }
 
@@ -1011,33 +800,177 @@ export function authenticateStudentPortal(
   return { player: matched };
 }
 
-// --- Players CRUD ---
-export function getPlayers(): Player[] {
-  return readStorage<Player[]>(STORAGE_KEYS.PLAYERS, INITIAL_PLAYERS).map(
+// --- Membership Number Normalizer (Migrates legacy SWK-YYYY-NNN -> JKS0001) ---
+export function normalizeMembershipNo(code: string): string {
+  const trimmed = (code || "").trim().toUpperCase();
+  const legacyMatch = trimmed.match(/^SWK-\d{4}-(\d+)$/);
+  if (legacyMatch) {
+    return `JKS${String(parseInt(legacyMatch[1], 10)).padStart(4, "0")}`;
+  }
+  return trimmed;
+}
+
+// --- Members (Master Registry) & Players CRUD ---
+export function getPlayers(): Member[] {
+  return readStorage<Member[]>(STORAGE_KEYS.PLAYERS, INITIAL_PLAYERS, []).map(
     (p) => ({
       ...p,
+      reg_no: normalizeMembershipNo(p.reg_no),
       current_belt: normalizeBeltRank(p.current_belt),
+      is_association_member: p.is_association_member !== false,
+      is_player: p.is_player !== false,
     })
   );
 }
 
+export const getMembers = getPlayers;
+
+function syncLinkedInstructorFromMember(member: Member): void {
+  const instructors = getInstructors();
+  let changed = false;
+  const updatedInstructors = instructors.map((ins) => {
+    const isMatch =
+      (ins.player_id && ins.player_id === member.id) ||
+      (ins.member_reg_no &&
+        ins.member_reg_no.toUpperCase() === member.reg_no.toUpperCase());
+    if (!isMatch) return ins;
+    changed = true;
+    return {
+      ...ins,
+      player_id: member.id,
+      member_reg_no: member.reg_no,
+      phone: member.phone || ins.phone,
+      rank: isEligibleForInstructor(member.current_belt)
+        ? member.current_belt
+        : ins.rank,
+    };
+  });
+  if (changed) {
+    writeStorage(STORAGE_KEYS.INSTRUCTORS, updatedInstructors);
+  }
+}
+
+export function getMembershipStartNumber(): number {
+  const saved = readStorage<number>(STORAGE_KEYS.MEMBERSHIP_START_NUM, 1, 1);
+  return Number.isFinite(saved) && saved >= 1 ? Math.floor(saved) : 1;
+}
+
+export function setMembershipStartNumber(startNum: number): number {
+  const safeNum = Number.isFinite(startNum) && startNum >= 1 ? Math.floor(startNum) : 1;
+  writeStorage(STORAGE_KEYS.MEMBERSHIP_START_NUM, safeNum);
+  return safeNum;
+}
+
 export function generateNextRegNo(players: Player[]): string {
-  const year = new Date().getFullYear();
   const maxNum = players.reduce((max, p) => {
-    const match = p.reg_no.match(/(\d+)$/);
+    if (!isAssociationMember(p)) return max;
+    const normalized = normalizeMembershipNo(p.reg_no);
+    if (!normalized.startsWith("JKS")) return max;
+    const match = normalized.match(/(\d+)$/);
     const num = match ? parseInt(match[1], 10) : 0;
     return num > max ? num : max;
   }, 0);
-  return `SWK-${year}-${String(maxNum + 1).padStart(3, "0")}`;
+  const configuredStart = getMembershipStartNumber();
+  const nextNumber = Math.max(maxNum + 1, configuredStart);
+  return `JKS${String(nextNumber).padStart(4, "0")}`;
 }
 
-export function savePlayer(player: Player): Player[] {
+export function generateNextExternalPlayerCode(players: Player[]): string {
+  const maxNum = players.reduce((max, p) => {
+    const code = (p.reg_no || "").trim().toUpperCase();
+    if (!code.startsWith("EXT-")) return max;
+    const match = code.match(/(\d+)$/);
+    const num = match ? parseInt(match[1], 10) : 0;
+    return num > max ? num : max;
+  }, 0);
+  return `EXT-${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+export function savePlayer(player: Member): Member[] {
   const list = getPlayers();
-  const exists = list.some((p) => p.id === player.id);
+  const normalized: Member = {
+    ...player,
+    is_association_member: player.is_association_member !== false,
+    is_player: player.is_player !== false,
+  };
+  const exists = list.some((p) => p.id === normalized.id);
   const updated = exists
-    ? list.map((p) => (p.id === player.id ? player : p))
-    : [player, ...list];
+    ? list.map((p) => (p.id === normalized.id ? normalized : p))
+    : [normalized, ...list];
   writeStorage(STORAGE_KEYS.PLAYERS, updated);
+  pushToSupabase("members", "upsert", normalized);
+  syncLinkedInstructorFromMember(normalized);
+
+  // Keep active Member Portal session in sync
+  const loggedStudent = getLoggedInStudent();
+  if (loggedStudent && loggedStudent.id === normalized.id) {
+    setLoggedInStudent(normalized);
+  }
+  return updated;
+}
+
+export const saveMember = savePlayer;
+
+export function setMemberPlayerRole(memberId: string, isPlayer: boolean): Member[] {
+  const updated = getPlayers().map((m) =>
+    m.id === memberId ? { ...m, is_player: isPlayer } : m
+  );
+  writeStorage(STORAGE_KEYS.PLAYERS, updated);
+  const changedMember = updated.find((m) => m.id === memberId);
+  if (changedMember) pushToSupabase("members", "upsert", changedMember);
+  const loggedStudent = getLoggedInStudent();
+  if (loggedStudent && loggedStudent.id === memberId) {
+    const refreshed = updated.find((m) => m.id === memberId);
+    if (refreshed) setLoggedInStudent(refreshed);
+  }
+  return updated;
+}
+
+export function addPlayerAchievement(
+  playerId: string,
+  achievement: PlayerAchievement
+): Player[] {
+  const updated = getPlayers().map((p) => {
+    if (p.id !== playerId) return p;
+    const existing = p.achievements ?? [];
+    const nextList = [achievement, ...existing].sort((a, b) =>
+      (b.date || "").localeCompare(a.date || "")
+    );
+    return { ...p, achievements: nextList };
+  });
+  writeStorage(STORAGE_KEYS.PLAYERS, updated);
+  const achAddedMember = updated.find((p) => p.id === playerId);
+  if (achAddedMember) pushToSupabase("members", "upsert", achAddedMember);
+
+  // Keep active student portal session in sync
+  const loggedStudent = getLoggedInStudent();
+  if (loggedStudent && loggedStudent.id === playerId) {
+    const refreshed = updated.find((p) => p.id === playerId);
+    if (refreshed) setLoggedInStudent(refreshed);
+  }
+  return updated;
+}
+
+export function deletePlayerAchievement(
+  playerId: string,
+  achievementId: string
+): Player[] {
+  const updated = getPlayers().map((p) => {
+    if (p.id !== playerId) return p;
+    return {
+      ...p,
+      achievements: (p.achievements ?? []).filter((a) => a.id !== achievementId),
+    };
+  });
+  writeStorage(STORAGE_KEYS.PLAYERS, updated);
+  const achRemovedMember = updated.find((p) => p.id === playerId);
+  if (achRemovedMember) pushToSupabase("members", "upsert", achRemovedMember);
+
+  const loggedStudent = getLoggedInStudent();
+  if (loggedStudent && loggedStudent.id === playerId) {
+    const refreshed = updated.find((p) => p.id === playerId);
+    if (refreshed) setLoggedInStudent(refreshed);
+  }
   return updated;
 }
 
@@ -1052,26 +985,124 @@ export function savePlayersBatch(playersToSave: Player[]): Player[] {
   const updated = [...brandNew, ...updatedExisting];
 
   writeStorage(STORAGE_KEYS.PLAYERS, updated);
+  pushToSupabase("members", "upsert_many", playersToSave);
   return updated;
 }
 
-export function deletePlayer(id: string): Player[] {
+export async function savePlayersBatchWithSync(
+  playersToSave: Player[]
+): Promise<{ players: Player[]; synced: boolean; error?: string }> {
+  if (playersToSave.length === 0) {
+    return { players: getPlayers(), synced: true };
+  }
+  const list = getPlayers();
+  const byId = new Map<string, Player>(playersToSave.map((p) => [p.id, p]));
+  const existingIds = new Set(list.map((p) => p.id));
+
+  const updatedExisting = list.map((p) => byId.get(p.id) ?? p);
+  const brandNew = playersToSave.filter((p) => !existingIds.has(p.id));
+  const updated = [...brandNew, ...updatedExisting];
+  writeStorage(STORAGE_KEYS.PLAYERS, updated);
+
+  if (typeof window === "undefined") {
+    return { players: updated, synced: false };
+  }
+  try {
+    const res = await fetch("/api/db/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        table: "members",
+        action: "upsert_many",
+        payload: playersToSave,
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+    };
+    if (res.ok && body.ok) {
+      lastSyncStatus = "live";
+      return { players: updated, synced: true };
+    }
+    return {
+      players: updated,
+      synced: false,
+      error: body.error || `HTTP ${res.status}`,
+    };
+  } catch (err) {
+    return {
+      players: updated,
+      synced: false,
+      error: err instanceof Error ? err.message : "Network error",
+    };
+  }
+}
+
+export function deletePlayer(id: string): Member[] {
   const updated = getPlayers().filter((p) => p.id !== id);
   writeStorage(STORAGE_KEYS.PLAYERS, updated);
+  pushToSupabase("members", "delete", { id });
   return updated;
 }
 
-export function updatePlayerBelt(playerId: string, newBelt: BeltRank): Player[] {
-  const updated = getPlayers().map((p) =>
-    p.id === playerId ? { ...p, current_belt: newBelt } : p
-  );
+export const deleteMember = deletePlayer;
+
+export function updatePlayerBelt(playerId: string, newBelt: BeltRank): Member[] {
+  let updatedMember: Member | undefined;
+  const updated = getPlayers().map((p) => {
+    if (p.id !== playerId) return p;
+    updatedMember = { ...p, current_belt: newBelt };
+    return updatedMember;
+  });
   writeStorage(STORAGE_KEYS.PLAYERS, updated);
+  if (updatedMember) {
+    pushToSupabase("members", "upsert", updatedMember);
+    syncLinkedInstructorFromMember(updatedMember);
+  }
+  return updated;
+}
+
+export function togglePlayerAnnualFee(
+  playerId: string,
+  year: string,
+  receiptNo?: string
+): Player[] {
+  const todayIso = new Date().toISOString().split("T")[0];
+  const updated = getPlayers().map((p) => {
+    if (p.id !== playerId) return p;
+    const existing = p.membership_renewals?.[year];
+    const nextPaid = !existing?.paid;
+    return {
+      ...p,
+      membership_renewals: {
+        ...(p.membership_renewals ?? {}),
+        [year]: nextPaid
+          ? {
+              paid: true,
+              paid_date: todayIso,
+              receipt_no:
+                receiptNo?.trim() ||
+                existing?.receipt_no ||
+                `MEM-${year}-${p.reg_no}`,
+            }
+          : { paid: false },
+      },
+    };
+  });
+  writeStorage(STORAGE_KEYS.PLAYERS, updated);
+  const feeUpdatedMember = updated.find((p) => p.id === playerId);
+  if (feeUpdatedMember) pushToSupabase("members", "upsert", feeUpdatedMember);
   return updated;
 }
 
 // --- Grading Events CRUD ---
 export function getGradingEvents(): GradingEvent[] {
-  return readStorage<GradingEvent[]>(STORAGE_KEYS.GRADINGS, INITIAL_GRADINGS);
+  return readStorage<GradingEvent[]>(
+    STORAGE_KEYS.GRADINGS,
+    INITIAL_GRADINGS,
+    []
+  );
 }
 
 export function saveGradingEvent(event: GradingEvent): GradingEvent[] {
@@ -1081,6 +1112,7 @@ export function saveGradingEvent(event: GradingEvent): GradingEvent[] {
     ? list.map((g) => (g.id === event.id ? event : g))
     : [event, ...list];
   writeStorage(STORAGE_KEYS.GRADINGS, updated);
+  pushToSupabase("grading_events", "upsert", event);
   return updated;
 }
 
@@ -1089,6 +1121,7 @@ export function deleteGradingEvent(id: string): GradingEvent[] {
   writeStorage(STORAGE_KEYS.GRADINGS, updated);
   const remainingResults = getGradingResults().filter((r) => r.grading_event_id !== id);
   writeStorage(STORAGE_KEYS.RESULTS, remainingResults);
+  pushToSupabase("grading_events", "delete", { id });
   return updated;
 }
 
@@ -1097,6 +1130,8 @@ export function togglePublishGrading(id: string): GradingEvent[] {
     g.id === id ? { ...g, is_published: !g.is_published } : g
   );
   writeStorage(STORAGE_KEYS.GRADINGS, updated);
+  const toggled = updated.find((g) => g.id === id);
+  if (toggled) pushToSupabase("grading_events", "upsert", toggled);
   return updated;
 }
 
@@ -1104,13 +1139,45 @@ export function togglePublishGrading(id: string): GradingEvent[] {
 export function getGradingResults(): GradingResult[] {
   return readStorage<GradingResult[]>(
     STORAGE_KEYS.RESULTS,
-    INITIAL_RESULTS
+    INITIAL_RESULTS,
+    []
   ).map((r) => ({
     ...r,
+    reg_no: normalizeMembershipNo(r.reg_no),
+    result: normalizeGradingResultStatus(r.result),
     previous_belt: normalizeBeltRank(r.previous_belt),
     applied_belt: normalizeBeltRank(r.applied_belt),
     awarded_belt: normalizeBeltRank(r.awarded_belt),
   }));
+}
+
+function upsertDanCertificateList(
+  existing: BlackBeltCertificate[] | undefined,
+  nextCert: BlackBeltCertificate
+): BlackBeltCertificate[] {
+  const list = [...(existing ?? [])];
+  const normCertNo = nextCert.certificate_no.trim().toUpperCase();
+  if (!normCertNo) return list;
+
+  const existingIdx = list.findIndex(
+    (c) =>
+      c.certificate_no.trim().toUpperCase() === normCertNo ||
+      (nextCert.grading_event_id &&
+        c.grading_event_id === nextCert.grading_event_id &&
+        c.dan_rank === nextCert.dan_rank)
+  );
+
+  const cleaned: BlackBeltCertificate = {
+    ...nextCert,
+    certificate_no: nextCert.certificate_no.trim(),
+  };
+
+  if (existingIdx >= 0) {
+    list[existingIdx] = { ...list[existingIdx], ...cleaned };
+  } else {
+    list.unshift(cleaned);
+  }
+  return list;
 }
 
 export function saveGradingResult(
@@ -1123,9 +1190,49 @@ export function saveGradingResult(
     ? list.map((r) => (r.id === result.id ? result : r))
     : [result, ...list];
   writeStorage(STORAGE_KEYS.RESULTS, updated);
+  pushToSupabase("grading_results", "upsert", result);
 
-  if (autoPromotePlayer && (result.result === "pass" || result.result === "merit")) {
-    updatePlayerBelt(result.player_id, result.awarded_belt);
+  const isPassing =
+    result.result === "pass" || result.result === "provisional_pass";
+  const shouldRecordBlackBeltCert =
+    isPassing &&
+    isBlackBelt(result.awarded_belt) &&
+    Boolean(result.certificate_no?.trim());
+
+  if (isPassing && (autoPromotePlayer || shouldRecordBlackBeltCert)) {
+    const event = getGradingEvents().find(
+      (e) => e.id === result.grading_event_id
+    );
+    const examiners = event ? getEventExaminers(event).join(", ") : "";
+    const players = getPlayers();
+    let changedMember: Member | undefined;
+
+    const updatedPlayers = players.map((p) => {
+      if (p.id !== result.player_id) return p;
+      const next: Member = {
+        ...p,
+        current_belt: autoPromotePlayer ? result.awarded_belt : p.current_belt,
+        dan_certificates: shouldRecordBlackBeltCert
+          ? upsertDanCertificateList(p.dan_certificates, {
+              certificate_no: result.certificate_no.trim(),
+              dan_rank: result.awarded_belt,
+              issued_date:
+                event?.grading_date || new Date().toISOString().split("T")[0],
+              examiner: examiners || undefined,
+              grading_event_id: result.grading_event_id,
+              grading_event_title: event?.title,
+              remarks: result.remarks,
+            })
+          : p.dan_certificates,
+      };
+      changedMember = next;
+      return next;
+    });
+
+    if (changedMember) {
+      writeStorage(STORAGE_KEYS.PLAYERS, updatedPlayers);
+      pushToSupabase("members", "upsert", changedMember);
+    }
   }
   return updated;
 }
@@ -1143,35 +1250,257 @@ export function saveGradingResultsBatch(
   const brandNew = resultsToSave.filter((r) => !existingIds.has(r.id));
   const updated = [...brandNew, ...updatedExisting];
   writeStorage(STORAGE_KEYS.RESULTS, updated);
+  pushToSupabase("grading_results", "upsert_many", resultsToSave);
 
-  if (autoPromotePlayers) {
-    const beltPromotions = new Map<string, BeltRank>();
-    for (const r of resultsToSave) {
-      if (r.result === "pass" || r.result === "merit") {
+  const eventMap = new Map(getGradingEvents().map((e) => [e.id, e]));
+  const beltPromotions = new Map<string, BeltRank>();
+  const certAdditions = new Map<string, BlackBeltCertificate[]>();
+
+  for (const r of resultsToSave) {
+    if (r.result === "pass" || r.result === "provisional_pass") {
+      if (autoPromotePlayers) {
         beltPromotions.set(r.player_id, r.awarded_belt);
       }
+      if (isBlackBelt(r.awarded_belt) && r.certificate_no?.trim()) {
+        const ev = eventMap.get(r.grading_event_id);
+        const existingCerts = certAdditions.get(r.player_id) ?? [];
+        existingCerts.push({
+          certificate_no: r.certificate_no.trim(),
+          dan_rank: r.awarded_belt,
+          issued_date:
+            ev?.grading_date || new Date().toISOString().split("T")[0],
+          examiner: ev ? getEventExaminers(ev).join(", ") : undefined,
+          grading_event_id: r.grading_event_id,
+          grading_event_title: ev?.title,
+          remarks: r.remarks,
+        });
+        certAdditions.set(r.player_id, existingCerts);
+      }
     }
-    if (beltPromotions.size > 0) {
-      const updatedPlayers = getPlayers().map((p) => {
-        const promotedBelt = beltPromotions.get(p.id);
-        return promotedBelt ? { ...p, current_belt: promotedBelt } : p;
-      });
-      writeStorage(STORAGE_KEYS.PLAYERS, updatedPlayers);
-    }
+  }
+
+  const touchedPlayerIds = new Set<string>([
+    ...beltPromotions.keys(),
+    ...certAdditions.keys(),
+  ]);
+
+  if (touchedPlayerIds.size > 0) {
+    const updatedPlayers = getPlayers().map((p) => {
+      if (!touchedPlayerIds.has(p.id)) return p;
+      let nextCerts = p.dan_certificates;
+      const toAdd = certAdditions.get(p.id);
+      if (toAdd) {
+        for (const c of toAdd) {
+          nextCerts = upsertDanCertificateList(nextCerts, c);
+        }
+      }
+      return {
+        ...p,
+        current_belt: beltPromotions.get(p.id) ?? p.current_belt,
+        dan_certificates: nextCerts,
+      };
+    });
+    writeStorage(STORAGE_KEYS.PLAYERS, updatedPlayers);
+    const modifiedList = updatedPlayers.filter((p) =>
+      touchedPlayerIds.has(p.id)
+    );
+    pushToSupabase("members", "upsert_many", modifiedList);
   }
 
   return updated;
 }
 
+export function saveMemberDanCertificate(
+  memberId: string,
+  cert: BlackBeltCertificate,
+  options?: { previousCertNo?: string; promoteBelt?: boolean }
+): Member[] {
+  const cleanCert: BlackBeltCertificate = {
+    ...cert,
+    certificate_no: cert.certificate_no.trim(),
+    issued_date: cert.issued_date.trim(),
+    examiner: cert.examiner?.trim() || undefined,
+    grading_event_title: cert.grading_event_title?.trim() || undefined,
+    remarks: cert.remarks?.trim() || undefined,
+  };
+  if (!cleanCert.certificate_no) return getPlayers();
+
+  const prevNorm = options?.previousCertNo?.trim().toUpperCase();
+  const nextNorm = cleanCert.certificate_no.toUpperCase();
+
+  let changedMember: Member | undefined;
+  const updated = getPlayers().map((m) => {
+    if (m.id !== memberId) return m;
+    const list = [...(m.dan_certificates ?? [])];
+    const matchIdx = list.findIndex((c) => {
+      const n = c.certificate_no.trim().toUpperCase();
+      return (prevNorm && n === prevNorm) || n === nextNorm;
+    });
+    if (matchIdx >= 0) {
+      list[matchIdx] = { ...list[matchIdx], ...cleanCert };
+    } else {
+      list.unshift(cleanCert);
+    }
+    const nextMember: Member = {
+      ...m,
+      current_belt: options?.promoteBelt ? cleanCert.dan_rank : m.current_belt,
+      dan_certificates: list,
+    };
+    changedMember = nextMember;
+    return nextMember;
+  });
+
+  if (changedMember) {
+    writeStorage(STORAGE_KEYS.PLAYERS, updated);
+    pushToSupabase("members", "upsert", changedMember);
+    const loggedStudent = getLoggedInStudent();
+    if (loggedStudent && loggedStudent.id === changedMember.id) {
+      setLoggedInStudent(changedMember);
+    }
+  }
+  return updated;
+}
+
+export function deleteMemberDanCertificate(
+  memberId: string,
+  certNo: string
+): Member[] {
+  const target = certNo.trim().toUpperCase();
+  if (!target) return getPlayers();
+
+  let changedMember: Member | undefined;
+  const updated = getPlayers().map((m) => {
+    if (m.id !== memberId) return m;
+    const nextList = (m.dan_certificates ?? []).filter(
+      (c) => c.certificate_no.trim().toUpperCase() !== target
+    );
+    const nextMember: Member = {
+      ...m,
+      dan_certificates: nextList.length > 0 ? nextList : undefined,
+    };
+    changedMember = nextMember;
+    return nextMember;
+  });
+
+  if (changedMember) {
+    writeStorage(STORAGE_KEYS.PLAYERS, updated);
+    pushToSupabase("members", "upsert", changedMember);
+    const loggedStudent = getLoggedInStudent();
+    if (loggedStudent && loggedStudent.id === changedMember.id) {
+      setLoggedInStudent(changedMember);
+    }
+  }
+  return updated;
+}
+
+export function lookupBlackBeltCertificateLocal(
+  rawCertNo: string
+): VerifiedBlackBeltCertificate | null {
+  const target = rawCertNo.trim().toUpperCase();
+  if (!target) return null;
+
+  const members = getMembers();
+  const events = getGradingEvents();
+  const eventMap = new Map(events.map((e) => [e.id, e]));
+
+  // 1. Search Member Black Belt (Dan) Certificate Registry
+  for (const m of members) {
+    const match = (m.dan_certificates ?? []).find(
+      (c) => c.certificate_no.trim().toUpperCase() === target
+    );
+    if (match) {
+      const ev = match.grading_event_id
+        ? eventMap.get(match.grading_event_id)
+        : undefined;
+      return {
+        certificate_no: match.certificate_no,
+        holder_name: m.full_name,
+        calling_name: m.calling_name,
+        reg_no: m.reg_no,
+        profile_photo_url: m.profile_photo_url,
+        dan_rank: match.dan_rank,
+        issued_date: match.issued_date || ev?.grading_date || "",
+        dojo_name: m.dojo_name,
+        examiner:
+          match.examiner ||
+          (ev ? getEventExaminers(ev).join(", ") : "") ||
+          "Shihan Samuel Chaminda Herath (Chief Instructor)",
+        grading_event_title: match.grading_event_title || ev?.title,
+        nationality: m.nationality,
+        status: m.status,
+        issuing_authority:
+          "Japan Karate Do Shotokan Ryu Seishinwakai (Sri Lanka)",
+        source: "member_registry",
+      };
+    }
+  }
+
+  // 2. Fallback: Search Passed Black Belt Grading Results directly
+  const results = getGradingResults();
+  const matchedResult = results.find(
+    (r) =>
+      r.certificate_no?.trim().toUpperCase() === target &&
+      isBlackBelt(r.awarded_belt) &&
+      (r.result === "pass" || r.result === "provisional_pass")
+  );
+
+  if (matchedResult) {
+    const member =
+      members.find((m) => m.id === matchedResult.player_id) ??
+      members.find(
+        (m) =>
+          m.reg_no.trim().toUpperCase() ===
+          matchedResult.reg_no.trim().toUpperCase()
+      );
+    const ev = eventMap.get(matchedResult.grading_event_id);
+    return {
+      certificate_no: matchedResult.certificate_no.trim(),
+      holder_name: member?.full_name || matchedResult.player_name,
+      calling_name: member?.calling_name,
+      reg_no: member?.reg_no || matchedResult.reg_no,
+      profile_photo_url: member?.profile_photo_url,
+      dan_rank: matchedResult.awarded_belt,
+      issued_date: ev?.grading_date || "",
+      dojo_name: member?.dojo_name || matchedResult.dojo_name,
+      examiner:
+        (ev ? getEventExaminers(ev).join(", ") : "") ||
+        "Shihan Samuel Chaminda Herath (Chief Instructor)",
+      grading_event_title: ev?.title,
+      nationality: member?.nationality,
+      status: member?.status || "active",
+      issuing_authority:
+        "Japan Karate Do Shotokan Ryu Seishinwakai (Sri Lanka)",
+      source: "grading_record",
+    };
+  }
+
+  return null;
+}
+
 export function deleteGradingResult(id: string): GradingResult[] {
   const updated = getGradingResults().filter((r) => r.id !== id);
   writeStorage(STORAGE_KEYS.RESULTS, updated);
+  pushToSupabase("grading_results", "delete", { id });
   return updated;
 }
 
 // --- Dojos CRUD ---
 export function getDojos(): DojoBranch[] {
-  return readStorage<DojoBranch[]>(STORAGE_KEYS.DOJOS, INITIAL_DOJOS);
+  return readStorage<DojoBranch[]>(STORAGE_KEYS.DOJOS, INITIAL_DOJOS, []).map(
+    (d) => ({
+      ...d,
+      branch_type: d.branch_type ?? "private_dojo",
+    })
+  );
+}
+
+// Public Training Centers ONLY include active Private Dojos (Schools are excluded)
+export function getPublicTrainingCenters(): DojoBranch[] {
+  return getDojos().filter(
+    (d) =>
+      d.status === "active" &&
+      (d.branch_type ?? "private_dojo") === "private_dojo"
+  );
 }
 
 export function saveDojo(dojo: DojoBranch): DojoBranch[] {
@@ -1181,12 +1510,26 @@ export function saveDojo(dojo: DojoBranch): DojoBranch[] {
     ? list.map((d) => (d.id === dojo.id ? dojo : d))
     : [...list, dojo];
   writeStorage(STORAGE_KEYS.DOJOS, updated);
+  pushToSupabase("dojos", "upsert", dojo);
   return updated;
 }
 
 export function deleteDojo(id: number): DojoBranch[] {
   const updated = getDojos().filter((d) => d.id !== id);
   writeStorage(STORAGE_KEYS.DOJOS, updated);
+  pushToSupabase("dojos", "delete", { id });
+  return updated;
+}
+
+export function deleteHardcodedDojos(): DojoBranch[] {
+  const toDelete = getDojos()
+    .filter((d) => isHardcodedDojo(d.id))
+    .map((d) => d.id);
+  const updated = getDojos().filter((d) => !isHardcodedDojo(d.id));
+  writeStorage(STORAGE_KEYS.DOJOS, updated);
+  if (toDelete.length > 0) {
+    pushToSupabase("dojos", "delete_many", { ids: toDelete });
+  }
   return updated;
 }
 
@@ -1194,7 +1537,8 @@ export function deleteDojo(id: number): DojoBranch[] {
 export function getInstructors(): InstructorAccount[] {
   return readStorage<InstructorAccount[]>(
     STORAGE_KEYS.INSTRUCTORS,
-    INITIAL_INSTRUCTORS
+    INITIAL_INSTRUCTORS,
+    [INITIAL_INSTRUCTORS[0]]
   );
 }
 
@@ -1214,12 +1558,28 @@ export function saveInstructor(instructor: InstructorAccount): InstructorAccount
     ? list.map((i) => (i.id === instructor.id ? instructor : i))
     : [instructor, ...list];
   writeStorage(STORAGE_KEYS.INSTRUCTORS, updated);
+  pushToSupabase("instructors", "upsert", instructor);
   return updated;
 }
 
 export function deleteInstructor(id: string): InstructorAccount[] {
   const updated = getInstructors().filter((i) => i.id !== id);
   writeStorage(STORAGE_KEYS.INSTRUCTORS, updated);
+  pushToSupabase("instructors", "delete", { id });
+  return updated;
+}
+
+export function deleteHardcodedInstructors(keepId?: string): InstructorAccount[] {
+  const toDelete = getInstructors()
+    .filter((i) => isHardcodedInstructor(i.id) && (!keepId || i.id !== keepId))
+    .map((i) => i.id);
+  const updated = getInstructors().filter(
+    (i) => !isHardcodedInstructor(i.id) || (keepId && i.id === keepId)
+  );
+  writeStorage(STORAGE_KEYS.INSTRUCTORS, updated);
+  if (toDelete.length > 0) {
+    pushToSupabase("instructors", "delete_many", { ids: toDelete });
+  }
   return updated;
 }
 
@@ -1277,7 +1637,11 @@ export function authenticateInstructor(
 }
 
 export function getStoreProducts(): StoreProduct[] {
-  return readStorage<StoreProduct[]>(STORAGE_KEYS.PRODUCTS, INITIAL_PRODUCTS);
+  return readStorage<StoreProduct[]>(
+    STORAGE_KEYS.PRODUCTS,
+    INITIAL_PRODUCTS,
+    []
+  );
 }
 
 export function saveStoreProduct(product: StoreProduct): StoreProduct[] {
@@ -1287,24 +1651,35 @@ export function saveStoreProduct(product: StoreProduct): StoreProduct[] {
     ? list.map((p) => (p.id === product.id ? product : p))
     : [...list, product];
   writeStorage(STORAGE_KEYS.PRODUCTS, updated);
+  pushToSupabase("products", "upsert", product);
   return updated;
 }
 
 export function deleteStoreProduct(id: number): StoreProduct[] {
   const updated = getStoreProducts().filter((p) => p.id !== id);
   writeStorage(STORAGE_KEYS.PRODUCTS, updated);
+  pushToSupabase("products", "delete", { id });
   return updated;
 }
 
 // --- Store Orders ---
 export function getOrders(): StoreOrder[] {
-  return readStorage<StoreOrder[]>(STORAGE_KEYS.ORDERS, INITIAL_ORDERS);
+  return readStorage<StoreOrder[]>(
+    STORAGE_KEYS.ORDERS,
+    INITIAL_ORDERS,
+    []
+  ).map((o) =>
+      o.player_reg_no
+        ? { ...o, player_reg_no: normalizeMembershipNo(o.player_reg_no) }
+        : o
+  );
 }
 
 export function saveOrder(order: StoreOrder): StoreOrder[] {
   const list = getOrders();
   const updated = [order, ...list];
   writeStorage(STORAGE_KEYS.ORDERS, updated);
+  pushToSupabase("orders", "upsert", order);
   return updated;
 }
 
@@ -1313,6 +1688,8 @@ export function updateOrderStatus(orderId: string, newStatus: OrderStatus): Stor
     o.id === orderId ? { ...o, status: newStatus } : o
   );
   writeStorage(STORAGE_KEYS.ORDERS, updated);
+  const changed = updated.find((o) => o.id === orderId);
+  if (changed) pushToSupabase("orders", "upsert", changed);
   return updated;
 }
 
@@ -1320,7 +1697,8 @@ export function updateOrderStatus(orderId: string, newStatus: OrderStatus): Stor
 export function getApprovalRequests(): ApprovalRequest[] {
   return readStorage<ApprovalRequest[]>(
     STORAGE_KEYS.APPROVALS,
-    INITIAL_APPROVALS
+    INITIAL_APPROVALS,
+    []
   );
 }
 
@@ -1363,6 +1741,8 @@ export function approveStudentRequest(requestId: string): {
       : r
   );
   writeStorage(STORAGE_KEYS.APPROVALS, updated);
+  const approvedReq = updated.find((r) => r.id === requestId);
+  if (approvedReq) pushToSupabase("approval_requests", "upsert", approvedReq);
   return { requests: updated, createdPlayer: newPlayer };
 }
 
@@ -1371,6 +1751,8 @@ export function rejectStudentRequest(requestId: string): ApprovalRequest[] {
     r.id === requestId ? { ...r, status: "rejected" as const } : r
   );
   writeStorage(STORAGE_KEYS.APPROVALS, updated);
+  const rejectedReq = updated.find((r) => r.id === requestId);
+  if (rejectedReq) pushToSupabase("approval_requests", "upsert", rejectedReq);
   return updated;
 }
 
@@ -1385,6 +1767,7 @@ export function getSiteMedia(): SiteMediaConfig {
 
 export function saveSiteMedia(config: SiteMediaConfig): SiteMediaConfig {
   writeStorage(STORAGE_KEYS.SITE_MEDIA, config);
+  pushToSupabase("site_media", "upsert", config);
   return config;
 }
 
@@ -1397,6 +1780,7 @@ export function updateSiteMediaSlot(
     [slot]: imageUrl.trim() || INITIAL_SITE_MEDIA[slot],
   };
   writeStorage(STORAGE_KEYS.SITE_MEDIA, updated);
+  pushToSupabase("site_media", "upsert", updated);
   return updated;
 }
 
@@ -1405,7 +1789,7 @@ export function resetSiteMediaSlot(slot: SiteMediaSlot): SiteMediaConfig {
 }
 
 export function getReviews(): SiteReview[] {
-  return readStorage<SiteReview[]>(STORAGE_KEYS.REVIEWS, INITIAL_REVIEWS);
+  return readStorage<SiteReview[]>(STORAGE_KEYS.REVIEWS, INITIAL_REVIEWS, []);
 }
 
 export function saveReview(review: SiteReview): SiteReview[] {
@@ -1415,12 +1799,14 @@ export function saveReview(review: SiteReview): SiteReview[] {
     ? list.map((r) => (r.id === review.id ? review : r))
     : [review, ...list];
   writeStorage(STORAGE_KEYS.REVIEWS, updated);
+  pushToSupabase("site_reviews", "upsert", review);
   return updated;
 }
 
 export function deleteReview(id: string): SiteReview[] {
   const updated = getReviews().filter((r) => r.id !== id);
   writeStorage(STORAGE_KEYS.REVIEWS, updated);
+  pushToSupabase("site_reviews", "delete", { id });
   return updated;
 }
 
@@ -1429,6 +1815,8 @@ export function toggleReviewVisibility(id: string): SiteReview[] {
     r.id === id ? { ...r, is_visible: !r.is_visible } : r
   );
   writeStorage(STORAGE_KEYS.REVIEWS, updated);
+  const toggled = updated.find((r) => r.id === id);
+  if (toggled) pushToSupabase("site_reviews", "upsert", toggled);
   return updated;
 }
 
@@ -1436,7 +1824,8 @@ export function toggleReviewVisibility(id: string): SiteReview[] {
 export function getCalendarEvents(): CalendarEvent[] {
   return readStorage<CalendarEvent[]>(
     STORAGE_KEYS.CALENDAR,
-    INITIAL_CALENDAR_EVENTS
+    INITIAL_CALENDAR_EVENTS,
+    []
   ).sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -1447,6 +1836,7 @@ export function saveCalendarEvent(event: CalendarEvent): CalendarEvent[] {
     exists ? list.map((e) => (e.id === event.id ? event : e)) : [...list, event]
   ).sort((a, b) => a.date.localeCompare(b.date));
   writeStorage(STORAGE_KEYS.CALENDAR, updated);
+  pushToSupabase("calendar_events", "upsert", event);
   return updated;
 }
 
@@ -1467,12 +1857,14 @@ export function saveCalendarEventsBatch(
   ].sort((a, b) => a.date.localeCompare(b.date));
 
   writeStorage(STORAGE_KEYS.CALENDAR, merged);
+  pushToSupabase("calendar_events", "upsert_many", eventsToSave);
   return merged;
 }
 
 export function deleteCalendarEvent(id: string): CalendarEvent[] {
   const updated = getCalendarEvents().filter((e) => e.id !== id);
   writeStorage(STORAGE_KEYS.CALENDAR, updated);
+  pushToSupabase("calendar_events", "delete", { id });
   return updated;
 }
 
@@ -1481,6 +1873,91 @@ export function toggleCalendarEventPublic(id: string): CalendarEvent[] {
     e.id === id ? { ...e, is_public: !e.is_public } : e
   );
   writeStorage(STORAGE_KEYS.CALENDAR, updated);
+  const toggled = updated.find((e) => e.id === id);
+  if (toggled) pushToSupabase("calendar_events", "upsert", toggled);
+  return updated;
+}
+
+// --- School Achievements CRUD (Soft Delete Only — Never Physically Erased) ---
+export const INITIAL_SCHOOL_ACHIEVEMENTS: SchoolAchievement[] = [];
+
+export function getSchoolAchievements(
+  includeDeleted = false
+): SchoolAchievement[] {
+  const all = readStorage<SchoolAchievement[]>(
+    STORAGE_KEYS.SCHOOL_ACHIEVEMENTS,
+    INITIAL_SCHOOL_ACHIEVEMENTS,
+    []
+  ).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  return includeDeleted ? all : all.filter((item) => !item.is_deleted);
+}
+
+export function saveSchoolAchievement(
+  item: SchoolAchievement
+): SchoolAchievement[] {
+  const all = getSchoolAchievements(true);
+  const exists = all.some((a) => a.id === item.id);
+  const normalized = { ...item, is_deleted: false };
+  const updated = (
+    exists
+      ? all.map((a) => (a.id === item.id ? normalized : a))
+      : [normalized, ...all]
+  ).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  writeStorage(STORAGE_KEYS.SCHOOL_ACHIEVEMENTS, updated);
+  pushToSupabase("school_achievements", "upsert", normalized);
+  return updated;
+}
+
+/**
+ * Soft-delete ONLY: Marks record as deleted so it disappears from dashboard views
+ * while remaining permanently preserved in storage / database for audit history.
+ */
+export function softDeleteSchoolAchievement(
+  id: string,
+  deletedBy: string
+): SchoolAchievement[] {
+  const now = new Date().toISOString();
+  const all = getSchoolAchievements(true);
+  const updated = all.map((a) =>
+    a.id === id
+      ? {
+          ...a,
+          is_deleted: true,
+          deleted_at: now,
+          deleted_by: deletedBy,
+        }
+      : a
+  );
+  writeStorage(STORAGE_KEYS.SCHOOL_ACHIEVEMENTS, updated);
+  pushToSupabase("school_achievements", "soft_delete", {
+    id,
+    deleted_by: deletedBy,
+    deleted_at: now,
+  });
+  return updated;
+}
+
+export function restoreSchoolAchievement(
+  id: string,
+  restoredBy: string
+): SchoolAchievement[] {
+  const now = new Date().toISOString();
+  const all = getSchoolAchievements(true);
+  const updated = all.map((a) =>
+    a.id === id
+      ? {
+          ...a,
+          is_deleted: false,
+          deleted_at: undefined,
+          deleted_by: undefined,
+          updated_at: now,
+          updated_by: restoredBy,
+        }
+      : a
+  );
+  writeStorage(STORAGE_KEYS.SCHOOL_ACHIEVEMENTS, updated);
+  const restored = updated.find((a) => a.id === id);
+  if (restored) pushToSupabase("school_achievements", "upsert", restored);
   return updated;
 }
 
@@ -1497,4 +1974,5 @@ export function resetAllDemoData(): void {
   writeStorage(STORAGE_KEYS.REVIEWS, INITIAL_REVIEWS);
   writeStorage(STORAGE_KEYS.SITE_MEDIA, INITIAL_SITE_MEDIA);
   writeStorage(STORAGE_KEYS.CALENDAR, INITIAL_CALENDAR_EVENTS);
+  writeStorage(STORAGE_KEYS.SCHOOL_ACHIEVEMENTS, INITIAL_SCHOOL_ACHIEVEMENTS);
 }

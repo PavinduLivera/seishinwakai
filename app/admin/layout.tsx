@@ -7,6 +7,8 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   FaTachometerAlt,
   FaUsers,
+  FaUserGraduate,
+  FaTrophy,
   FaAward,
   FaShoppingBag,
   FaSignOutAlt,
@@ -32,9 +34,11 @@ import {
   FaCheckCircle,
   FaArrowLeft,
   FaKey,
+  FaCertificate,
 } from "react-icons/fa";
 import {
   DemoAdminUser,
+  SupabaseSyncStatus,
   authenticateAdminPortal,
   getApprovalRequests,
   getCalendarEvents,
@@ -44,14 +48,20 @@ import {
   getInstructors,
   getOrders,
   getPlayers,
+  getSchoolAchievements,
+  getSupabaseSyncStatus,
+  hydrateFromSupabase,
   isChiefInstructor,
+  isDemoDataEnabled,
   resetInstructorPassword,
   setDemoAdminUser,
+  setDemoDataEnabled,
   setLoggedInInstructor,
+  syncBidirectionalWithSupabase,
   resetAllDemoData,
   verifyInstructorForPasswordReset,
 } from "@/lib/adminStore";
-import { InstructorAccount } from "@/lib/types";
+import { InstructorAccount, hasValidCallingName } from "@/lib/types";
 
 interface AdminNotificationItem {
   id: string;
@@ -66,9 +76,12 @@ const MAIN_NAV_ITEMS = [
   { label: "Dashboard", href: "/admin", icon: FaTachometerAlt, chiefOnly: false },
   { label: "Approvals", href: "/admin/approvals", icon: FaUserCheck, chiefOnly: true },
   { label: "Dojos", href: "/admin/dojos", icon: FaBuilding, chiefOnly: true },
+  { label: "Members", href: "/admin/members", icon: FaUsers, chiefOnly: false },
+  { label: "Players", href: "/admin/players", icon: FaUserGraduate, chiefOnly: false },
   { label: "Instructors", href: "/admin/instructors", icon: FaUserTie, chiefOnly: true },
-  { label: "Players", href: "/admin/players", icon: FaUsers, chiefOnly: false },
+  { label: "School Achievements", href: "/admin/school-achievements", icon: FaTrophy, chiefOnly: false },
   { label: "Gradings", href: "/admin/gradings", icon: FaAward, chiefOnly: false },
+  { label: "Certificates", href: "/admin/certificates", icon: FaCertificate, chiefOnly: false },
   { label: "Year Calendar", href: "/admin/calendar", icon: FaCalendarAlt, chiefOnly: false },
   { label: "Order Gear", href: "/admin/order-gear", icon: FaShoppingCart, chiefOnly: false },
   { label: "Store Products", href: "/admin/products", icon: FaBoxOpen, chiefOnly: true },
@@ -78,6 +91,7 @@ const MAIN_NAV_ITEMS = [
 
 const PUBLIC_NAV_ITEMS = [
   { label: "Results Portal", href: "/results", icon: FaClipboardCheck },
+  { label: "Certificate Verify", href: "/verify-certificate", icon: FaCertificate },
   { label: "Year Calendar", href: "/calendar", icon: FaCalendarAlt },
   { label: "Dojo Store", href: "/store", icon: FaStore },
   { label: "Public Website", href: "/", icon: FaExternalLinkAlt },
@@ -91,6 +105,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const [user, setUser] = useState<DemoAdminUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SupabaseSyncStatus>("local");
+  const [syncingNow, setSyncingNow] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
@@ -100,8 +117,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [notifOpen, setNotifOpen] = useState(false);
 
   // Login form state
-  const [identifier, setIdentifier] = useState("admin@seishinwakai.lk");
-  const [password, setPassword] = useState("admin123");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginNotice, setLoginNotice] = useState("");
 
@@ -120,11 +137,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const visibleNavItems = useMemo(
     () =>
-      MAIN_NAV_ITEMS.filter((item) => isChief || !item.chiefOnly).map((item) =>
-        !isChief && item.href === "/admin/players"
-          ? { ...item, label: "My Players" }
-          : item
-      ),
+      MAIN_NAV_ITEMS.filter((item) => isChief || !item.chiefOnly).map((item) => {
+        if (!isChief && item.href === "/admin/members") {
+          return { ...item, label: "Branch Members" };
+        }
+        if (!isChief && item.href === "/admin/players") {
+          return { ...item, label: "My Players" };
+        }
+        return item;
+      }),
     [isChief]
   );
 
@@ -139,7 +160,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     const currentUser = getDemoAdminUser();
     setUser(currentUser);
+    setDemoEnabled(isDemoDataEnabled());
+    setSyncStatus(getSupabaseSyncStatus());
     setAuthChecked(true);
+
+    void hydrateFromSupabase("full").then((r) => setSyncStatus(r.status));
 
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -276,21 +301,40 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (typeof window !== "undefined") {
       getPlayers()
         .filter((p) => {
-          if (!isChief && user.dojo_name && p.dojo_name !== user.dojo_name) {
-            return false;
+          if (!isChief) {
+            if (!user.dojo_name || p.dojo_name !== user.dojo_name) return false;
           }
           return (
             p.full_name.toLowerCase().includes(q) ||
+            (p.calling_name && p.calling_name.toLowerCase().includes(q)) ||
             p.reg_no.toLowerCase().includes(q)
           );
         })
         .slice(0, 4)
         .forEach((p) => {
           items.push({
-            label: p.full_name,
+            label: hasValidCallingName(p.calling_name)
+              ? `${p.calling_name} (${p.full_name})`
+              : p.full_name,
             sub: `${p.reg_no} • ${p.current_belt}`,
-            href: "/admin/players",
-            badge: "Player",
+            href: "/admin/members",
+            badge: "Member",
+          });
+        });
+
+      getSchoolAchievements()
+        .filter(
+          (sa) =>
+            sa.school_name.toLowerCase().includes(q) ||
+            sa.championship_name.toLowerCase().includes(q)
+        )
+        .slice(0, 2)
+        .forEach((sa) => {
+          items.push({
+            label: sa.championship_name,
+            sub: `${sa.school_name} • ${sa.overall_result}`,
+            href: "/admin/school-achievements",
+            badge: "School",
           });
         });
 
@@ -332,7 +376,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setLoginNotice("");
     const cleanId = id.trim().toLowerCase();
     const matched =
-      cleanId === "admin@seishinwakai.lk"
+      cleanId === "seishinwakai@gmail.com"
         ? getInstructors().find(
             (i) => i.instructor_code.toUpperCase() === "SWK-INS-001"
           )
@@ -409,7 +453,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     setIdentifier(
       resetTarget.instructor_code === "SWK-INS-001"
-        ? "admin@seishinwakai.lk"
+        ? "seishinwakai@gmail.com"
         : resetTarget.instructor_code
     );
     setPassword("");
@@ -424,6 +468,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setLoggedInInstructor(null);
     setUser(null);
     setNotifOpen(false);
+  };
+
+  const handleToggleDemoData = () => {
+    const nextState = !demoEnabled;
+    const msg = nextState
+      ? "Turn Demo Data ON? Sample Seishinwakai students, gradings, orders, and calendar records will be shown. Your real data stays safely preserved when you switch back OFF."
+      : "Turn Demo Data OFF? Sample demo records will be hidden and you will switch to your clean live workspace (only your Chief Instructor login stays active).";
+
+    if (!confirm(msg)) return;
+    setDemoDataEnabled(nextState);
+    setDemoEnabled(nextState);
+    window.location.reload();
   };
 
   const handleResetDemo = () => {
@@ -500,7 +556,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   <input
                     required
                     type="text"
-                    placeholder="admin@seishinwakai.lk or SWK-INS-003"
+                    placeholder="seishinwakai@gmail.com or SWK-INS-003"
                     className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm text-zinc-900 placeholder-gray-400"
                     value={identifier}
                     onChange={(e) => {
@@ -550,53 +606,55 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </button>
               </form>
 
-              {/* Subtle Quick Demo Role Switch */}
-              <div className="mt-6 pt-5 border-t border-gray-100 space-y-2.5">
-                <p className="text-[11px] font-medium text-zinc-400 text-center">
-                  Quick Demo Access
-                </p>
-                <div className="grid grid-cols-1 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleQuickLogin("admin@seishinwakai.lk", "admin123")
-                    }
-                    className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
-                  >
-                    <span className="flex items-center gap-2">
-                      <FaShieldAlt className="text-dojo-green text-[11px]" />
-                      Chief Instructor
-                    </span>
-                    <span className="text-[10px] text-zinc-400">Full Access</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleQuickLogin("SWK-INS-003", "instructor123")
-                    }
-                    className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
-                  >
-                    <span className="flex items-center gap-2">
-                      <FaUserTie className="text-zinc-500 text-[11px]" />
-                      Sensei Pavindu (SWK-INS-003)
-                    </span>
-                    <span className="text-[10px] text-zinc-400">Moratuwa</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleQuickLogin("SWK-INS-004", "instructor123")
-                    }
-                    className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
-                  >
-                    <span className="flex items-center gap-2">
-                      <FaUserTie className="text-zinc-500 text-[11px]" />
-                      Sensei Tharidu (SWK-INS-004)
-                    </span>
-                    <span className="text-[10px] text-zinc-400">Dehiwala</span>
-                  </button>
+              {/* Subtle Quick Demo Role Switch (Hidden when Demo Data is OFF) */}
+              {demoEnabled && (
+                <div className="mt-6 pt-5 border-t border-gray-100 space-y-2.5">
+                  <p className="text-[11px] font-medium text-zinc-400 text-center">
+                    Quick Demo Access
+                  </p>
+                  <div className="grid grid-cols-1 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleQuickLogin("seishinwakai@gmail.com", "Admin@sc89@")
+                      }
+                      className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
+                    >
+                      <span className="flex items-center gap-2">
+                        <FaShieldAlt className="text-dojo-green text-[11px]" />
+                        Chief Instructor
+                      </span>
+                      <span className="text-[10px] text-zinc-400">Full Access</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleQuickLogin("SWK-INS-003", "instructor123")
+                      }
+                      className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
+                    >
+                      <span className="flex items-center gap-2">
+                        <FaUserTie className="text-zinc-500 text-[11px]" />
+                        Sensei Pavindu (SWK-INS-003)
+                      </span>
+                      <span className="text-[10px] text-zinc-400">Moratuwa</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleQuickLogin("SWK-INS-004", "instructor123")
+                      }
+                      className="w-full bg-white hover:bg-gray-50 border border-gray-200 text-zinc-800 font-medium text-xs py-2 px-3 rounded-xl transition-colors cursor-pointer flex items-center justify-between"
+                    >
+                      <span className="flex items-center gap-2">
+                        <FaUserTie className="text-zinc-500 text-[11px]" />
+                        Sensei Tharidu (SWK-INS-004)
+                      </span>
+                      <span className="text-[10px] text-zinc-400">Dehiwala</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
 
@@ -609,7 +667,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <input
                   required
                   type="text"
-                  placeholder="admin@seishinwakai.lk or SWK-INS-003"
+                  placeholder="seishinwakai@gmail.com or SWK-INS-003"
                   className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl outline-none focus:border-dojo-green focus:ring-2 focus:ring-dojo-green/15 transition-all text-sm text-zinc-900 placeholder-gray-400"
                   value={resetIdentifier}
                   onChange={(e) => {
@@ -834,7 +892,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               {isChief ? "Chief Instructor" : "Instructor (View Only)"}
             </p>
             <p className="text-[10px] opacity-80 truncate mt-0.5">
-              {isChief ? "Full Management Access" : user.dojo_name}
+              {isChief
+                ? "Full Management Access"
+                : user.dojo_name || "Unassigned Instructor"}
             </p>
           </div>
         </div>
@@ -936,7 +996,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </nav>
 
-        {/* Clean Bottom Logout */}
+        {/* Bottom Logout */}
         <div className="p-4 border-t border-gray-100">
           <button
             onClick={handleLogout}
@@ -1023,19 +1083,50 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
           {/* Right Action Pills */}
           <div className="flex items-center gap-2.5">
-            {/* Chief Only: Demo Mode & Reset Pill */}
+            {/* Chief Only: Live Supabase DB Sync Status Pill */}
             {isChief ? (
               <div className="hidden md:flex items-center bg-white rounded-full border border-gray-200/80 p-1 shadow-xs">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-600 px-3 py-1">
-                  <span className="w-2 h-2 rounded-full bg-dojo-green animate-pulse" />
-                  Chief Access
+                <span
+                  title={
+                    syncStatus === "live"
+                      ? "Connected live to Supabase PostgreSQL"
+                      : syncStatus === "readonly"
+                      ? "Supabase connected (Read-Only — add SUPABASE_SERVICE_ROLE_KEY in .env.local for live writes)"
+                      : "Running on local browser cache"
+                  }
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-700 px-3 py-1"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      syncStatus === "live"
+                        ? "bg-dojo-green animate-pulse"
+                        : syncStatus === "readonly"
+                        ? "bg-amber-500"
+                        : "bg-gray-400"
+                    }`}
+                  />
+                  {syncStatus === "live"
+                    ? "Supabase Live"
+                    : syncStatus === "readonly"
+                    ? "DB Read-Only"
+                    : "Local Cache"}
                 </span>
                 <button
-                  onClick={handleResetDemo}
-                  title="Reset Demo Data"
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold bg-[#e3f7ea] hover:bg-dojo-green text-[#047a32] hover:text-white px-3 py-1 rounded-full transition-colors cursor-pointer"
+                  type="button"
+                  disabled={syncingNow}
+                  onClick={() => {
+                    setSyncingNow(true);
+                    void syncBidirectionalWithSupabase().then((r) => {
+                      setSyncStatus(r.status);
+                      setSyncingNow(false);
+                      window.location.reload();
+                    });
+                  }}
+                  title="Sync latest data from Supabase"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold bg-[#e3f7ea] hover:bg-dojo-green text-[#047a32] hover:text-white px-3 py-1 rounded-full transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <FaUndo className="text-[9px]" /> Reset
+                  <FaUndo className={`text-[9px] ${syncingNow ? "animate-spin" : ""}`} />{" "}
+                  {syncingNow ? "Syncing..." : "Sync"}
                 </button>
               </div>
             ) : (

@@ -183,9 +183,11 @@ export default function ImportCandidatesModal({
               </p>
               <p className="text-xs text-emerald-800">
                 Download our sample <code>.xlsx</code> template (includes valid belt ranks &amp; dojo names).
-                Supports flexible headers like <strong>Reg No</strong>, <strong>Full Name</strong>,{" "}
+                Supports flexible headers like <strong>Membership No</strong>, <strong>Name</strong>,{" "}
                 <strong>Dojo</strong>, <strong>Previous Belt</strong>, <strong>Applied Belt</strong>,{" "}
-                <strong>Result</strong>, <strong>Certificate No</strong>, and <strong>Remarks</strong>.
+                <strong>Kihon</strong>, <strong>Shitei Kata</strong>, <strong>Sentei Kata</strong>,{" "}
+                <strong>Kumite</strong>, <strong>Result</strong>, <strong>Certificate No</strong>, and{" "}
+                <strong>Remarks</strong>.
               </p>
             </div>
             <button
@@ -323,7 +325,7 @@ export default function ImportCandidatesModal({
                   Auto-promote belts
                 </span>
                 <span className="text-[11px] text-gray-500">
-                  Update player belt for Pass / Merit rows
+                  Update player belt for Pass / Provisional Pass rows
                 </span>
               </div>
             </label>
@@ -373,8 +375,12 @@ export default function ImportCandidatesModal({
                     <thead className="sticky top-0 bg-gray-100 text-[10px] font-black uppercase tracking-wider text-gray-500 border-b border-gray-200 z-10">
                       <tr>
                         <th className="p-2.5 w-12">Row</th>
-                        <th className="p-2.5">Candidate</th>
+                        <th className="p-2.5">Name</th>
                         <th className="p-2.5">Belt Progression</th>
+                        <th className="p-2.5 text-center">Kihon</th>
+                        <th className="p-2.5 text-center">Shitei Kata</th>
+                        <th className="p-2.5 text-center">Sentei Kata</th>
+                        <th className="p-2.5 text-center">Kumite</th>
                         <th className="p-2.5">Result</th>
                         <th className="p-2.5">Import Status</th>
                       </tr>
@@ -423,10 +429,38 @@ export default function ImportCandidatesModal({
                               <span className="text-gray-400">—</span>
                             )}
                           </td>
+                          <td className="p-2.5 text-center font-mono text-zinc-700">
+                            {row.candidateResult?.kihon || "—"}
+                          </td>
+                          <td className="p-2.5 text-center">
+                            <span className="font-mono font-bold text-zinc-700 block">
+                              {row.candidateResult?.shitei_kata || "—"}
+                            </span>
+                            {row.candidateResult?.shitei_kata_name && (
+                              <span className="text-[10px] text-gray-400 block">
+                                {row.candidateResult.shitei_kata_name}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-2.5 text-center">
+                            <span className="font-mono font-bold text-zinc-700 block">
+                              {row.candidateResult?.sentei_kata || "—"}
+                            </span>
+                            {row.candidateResult?.sentei_kata_name && (
+                              <span className="text-[10px] text-gray-400 block">
+                                {row.candidateResult.sentei_kata_name}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-2.5 text-center font-mono text-zinc-700">
+                            {row.candidateResult?.kumite || "—"}
+                          </td>
                           <td className="p-2.5">
                             {row.candidateResult ? (
-                              <span className="uppercase text-[10px] font-black px-2 py-0.5 rounded-full bg-gray-100 text-zinc-800">
-                                {row.candidateResult.result}
+                              <span className="uppercase text-[10px] font-black px-2 py-0.5 rounded-full bg-gray-100 text-zinc-800 whitespace-nowrap">
+                                {row.candidateResult.result === "provisional_pass"
+                                  ? "Provisional Pass"
+                                  : row.candidateResult.result}
                               </span>
                             ) : (
                               <span className="text-gray-400">—</span>

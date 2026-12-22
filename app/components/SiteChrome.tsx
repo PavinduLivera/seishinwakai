@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import SupabaseHydrator from "./SupabaseHydrator";
 
 export default function SiteChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -10,11 +11,17 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     pathname?.startsWith("/admin") || pathname?.startsWith("/portal");
 
   if (isPortalRoute) {
-    return <>{children}</>;
+    return (
+      <>
+        <SupabaseHydrator />
+        {children}
+      </>
+    );
   }
 
   return (
     <>
+      <SupabaseHydrator />
       <div className="print:hidden">
         <Navbar />
       </div>

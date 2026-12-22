@@ -25,6 +25,7 @@ import {
   getLoggedInStudent,
   getPlayers,
   getStoreProducts,
+  isDemoDataEnabled,
   saveOrder,
   setDemoAdminUser,
   setLoggedInInstructor,
@@ -77,9 +78,11 @@ export default function StorePage() {
   // Student Member QR Scanner during checkout
   const [scannerOpen, setScannerOpen] = useState(false);
   const [lastOrderBanner, setLastOrderBanner] = useState<string>("");
+  const [demoEnabled, setDemoEnabled] = useState(true);
 
   useEffect(() => {
     const syncStore = () => {
+      setDemoEnabled(isDemoDataEnabled());
       const liveInstructors = getInstructors();
       setProducts(getStoreProducts());
       setPlayers(getPlayers());
@@ -783,7 +786,7 @@ export default function StorePage() {
                                 handleVerifyPlayer();
                               }
                             }}
-                            placeholder="e.g. SWK-2026-001"
+                            placeholder="e.g. JKS0001"
                             className="flex-1 px-3 py-2.5 rounded-xl bg-white border border-gray-300 text-xs font-mono font-bold text-zinc-900 outline-none focus:border-dojo-green"
                           />
                           <button
@@ -811,16 +814,18 @@ export default function StorePage() {
                         )}
                       </div>
 
-                      <div className="text-[11px] text-gray-400 text-center">
-                        Demo Student Member No:{" "}
-                        <button
-                          type="button"
-                          onClick={() => handleVerifyPlayer("SWK-2026-001")}
-                          className="font-mono font-bold text-zinc-700 underline cursor-pointer"
-                        >
-                          SWK-2026-001
-                        </button>
-                      </div>
+                      {demoEnabled && (
+                        <div className="text-[11px] text-gray-400 text-center">
+                          Demo Student Membership No:{" "}
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyPlayer("JKS0001")}
+                            className="font-mono font-bold text-zinc-700 underline cursor-pointer"
+                          >
+                            JKS0001
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     /* Verified Player Checkout Form */

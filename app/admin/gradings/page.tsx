@@ -19,9 +19,12 @@ import {
   FaSearch,
   FaExternalLinkAlt,
   FaFileExcel,
+  FaUsers,
 } from "react-icons/fa";
 import { IoMdClose } from "react-icons/io";
 import ImportCandidatesModal from "../components/ImportCandidatesModal";
+import BulkAddCandidatesModal from "../components/BulkAddCandidatesModal";
+import PlayerProfileModal from "../components/PlayerProfileModal";
 import {
   DemoAdminUser,
   getDemoAdminUser,
@@ -46,9 +49,18 @@ import {
   GradingResultStatus,
   InstructorAccount,
   Player,
+  SHOTOKAN_KATAS,
+  formatGradingResultLabel,
+  formatMarkToGradeLetter,
   getBeltBadgeStyle,
   getEventExaminers,
+  getGradeLetterBadgeStyle,
+  getGradingResultBadgeStyle,
   getNextBelt,
+  getWGradeComponents,
+  hasAnyWGrade,
+  isBlackBelt,
+  resolveEffectiveGradingResult,
 } from "@/lib/types";
 
 export default function AdminGradingsPage() {
@@ -78,13 +90,21 @@ export default function AdminGradingsPage() {
   // Candidate / Result Modal
   const [resultModalOpen, setResultModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [bulkAddModalOpen, setBulkAddModalOpen] = useState(false);
   const [importNotice, setImportNotice] = useState<string>("");
   const [editingResult, setEditingResult] = useState<GradingResult | null>(null);
+  const [viewingCandidate, setViewingCandidate] = useState<Player | null>(null);
   const [autoPromote, setAutoPromote] = useState(true);
   const [resultForm, setResultForm] = useState<{
     player_id: string;
     previous_belt: BeltRank;
     applied_belt: BeltRank;
+    kihon: string;
+    shitei_kata_name: string;
+    shitei_kata: string;
+    sentei_kata_name: string;
+    sentei_kata: string;
+    kumite: string;
     result: GradingResultStatus;
     awarded_belt: BeltRank;
     certificate_no: string;
@@ -93,6 +113,12 @@ export default function AdminGradingsPage() {
     player_id: "",
     previous_belt: "10th Kyu - White",
     applied_belt: "9th Kyu - Yellow",
+    kihon: "",
+    shitei_kata_name: "",
+    shitei_kata: "",
+    sentei_kata_name: "",
+    sentei_kata: "",
+    kumite: "",
     result: "pending",
     awarded_belt: "9th Kyu - Yellow",
     certificate_no: "",
@@ -111,14 +137,18 @@ export default function AdminGradingsPage() {
 
     setEvents(evs);
     setResults(
-      chief || !branch
+      chief
         ? allResults
-        : allResults.filter((r) => r.dojo_name === branch)
+        : branch
+        ? allResults.filter((r) => r.dojo_name === branch)
+        : []
     );
     setPlayers(
-      chief || !branch
+      chief
         ? allPlayers
-        : allPlayers.filter((p) => p.dojo_name === branch)
+        : branch
+        ? allPlayers.filter((p) => p.dojo_name === branch)
+        : []
     );
     setInstructors(getInstructors());
     if (evs.length > 0) {
@@ -269,7 +299,8 @@ export default function AdminGradingsPage() {
     (p) => p.status === "active" && !existingPlayerIds.has(p.id)
   );
 
-  const generateCertNo = () => {
+  const generateCertNo = (belt?: BeltRank) => {
+    if (belt && isBlackBelt(belt)) return "";
     if (!selectedEvent) return "";
     const parts = selectedEvent.grading_date.split("-");
     const ym = parts.length >= 2 ? `${parts[0]}-${parts[1]}` : "2026-01";
@@ -290,6 +321,12 @@ export default function AdminGradingsPage() {
       player_id: first.id,
       previous_belt: first.current_belt,
       applied_belt: nextBelt,
+      kihon: "",
+      shitei_kata_name: "",
+      shitei_kata: "",
+      sentei_kata_name: "",
+      sentei_kata: "",
+      kumite: "",
       result: "pending",
       awarded_belt: nextBelt,
       certificate_no: "",
@@ -305,6 +342,12 @@ export default function AdminGradingsPage() {
       player_id: res.player_id,
       previous_belt: res.previous_belt,
       applied_belt: res.applied_belt,
+      kihon: res.kihon || "",
+      shitei_kata_name: res.shitei_kata_name || "",
+      shitei_kata: res.shitei_kata || "",
+      sentei_kata_name: res.sentei_kata_name || "",
+      sentei_kata: res.sentei_kata || "",
+      kumite: res.kumite || "",
       result: res.result,
       awarded_belt: res.awarded_belt,
       certificate_no: res.certificate_no,
@@ -328,14 +371,34 @@ export default function AdminGradingsPage() {
 
   const handleResultStatusFormChange = (newStatus: GradingResultStatus) => {
     setResultForm((prev) => {
-      const isPassing = newStatus === "pass" || newStatus === "merit";
+      const effectiveStatus: GradingResultStatus =
+        newStatus === "pass" && hasAnyWGrade(prev)
+          ? "provisional_pass"
+          : newStatus;
+      const isPassing =
+        effectiveStatus === "pass" || effectiveStatus === "provisional_pass";
       return {
         ...prev,
-        result: newStatus,
+        result: effectiveStatus,
         awarded_belt: isPassing ? prev.applied_belt : prev.previous_belt,
         certificate_no:
-          isPassing && !prev.certificate_no ? generateCertNo() : prev.certificate_no,
+          isPassing && !prev.certificate_no
+            ? generateCertNo(prev.applied_belt)
+            : prev.certificate_no,
       };
+    });
+  };
+
+  const updateScoreField = (
+    field: "kihon" | "kumite" | "shitei_kata" | "sentei_kata",
+    value: string
+  ) => {
+    setResultForm((prev) => {
+      const next = { ...prev, [field]: value };
+      if (next.result === "pass" && hasAnyWGrade(next)) {
+        next.result = "provisional_pass";
+      }
+      return next;
     });
   };
 
@@ -344,6 +407,14 @@ export default function AdminGradingsPage() {
     if (!selectedEvent) return;
     const player = players.find((p) => p.id === resultForm.player_id);
     if (!player) return;
+
+    const effectiveResult = resolveEffectiveGradingResult({
+      result: resultForm.result,
+      kihon: resultForm.kihon.trim() || undefined,
+      shitei_kata: resultForm.shitei_kata.trim() || undefined,
+      sentei_kata: resultForm.sentei_kata.trim() || undefined,
+      kumite: resultForm.kumite.trim() || undefined,
+    });
 
     const payload: GradingResult = {
       id: editingResult ? editingResult.id : `res-${Date.now()}`,
@@ -354,9 +425,15 @@ export default function AdminGradingsPage() {
       dojo_name: player.dojo_name,
       previous_belt: resultForm.previous_belt,
       applied_belt: resultForm.applied_belt,
-      result: resultForm.result,
+      kihon: resultForm.kihon.trim() || undefined,
+      shitei_kata_name: resultForm.shitei_kata_name.trim() || undefined,
+      shitei_kata: resultForm.shitei_kata.trim() || undefined,
+      sentei_kata_name: resultForm.sentei_kata_name.trim() || undefined,
+      sentei_kata: resultForm.sentei_kata.trim() || undefined,
+      kumite: resultForm.kumite.trim() || undefined,
+      result: effectiveResult,
       awarded_belt:
-        resultForm.result === "pass" || resultForm.result === "merit"
+        effectiveResult === "pass" || effectiveResult === "provisional_pass"
           ? resultForm.awarded_belt
           : resultForm.previous_belt,
       certificate_no: resultForm.certificate_no.trim(),
@@ -370,14 +447,19 @@ export default function AdminGradingsPage() {
   };
 
   const quickMarkResult = (res: GradingResult, status: GradingResultStatus) => {
-    const isPassing = status === "pass" || status === "merit";
+    const effectiveStatus: GradingResultStatus =
+      status === "pass" && hasAnyWGrade(res) ? "provisional_pass" : status;
+    const isPassing =
+      effectiveStatus === "pass" || effectiveStatus === "provisional_pass";
     const updated = saveGradingResult(
       {
         ...res,
-        result: status,
+        result: effectiveStatus,
         awarded_belt: isPassing ? res.applied_belt : res.previous_belt,
         certificate_no:
-          isPassing && !res.certificate_no ? generateCertNo() : res.certificate_no,
+          isPassing && !res.certificate_no
+            ? generateCertNo(res.applied_belt)
+            : res.certificate_no,
       },
       true
     );
@@ -390,6 +472,33 @@ export default function AdminGradingsPage() {
       const updated = deleteGradingResult(res.id);
       setResults(updated);
     }
+  };
+
+  const handleOpenCandidateProfile = (res: GradingResult) => {
+    const allPlayers = getPlayers();
+    const matched =
+      allPlayers.find((p) => p.id === res.player_id) ??
+      allPlayers.find(
+        (p) => p.reg_no.toUpperCase() === res.reg_no.toUpperCase()
+      );
+    if (matched) {
+      setViewingCandidate(matched);
+      return;
+    }
+    setViewingCandidate({
+      id: res.player_id,
+      reg_no: res.reg_no,
+      full_name: res.player_name,
+      dob: "",
+      gender: "Male",
+      phone: "",
+      dojo_id: 1,
+      dojo_name: res.dojo_name,
+      sensei_name: "—",
+      current_belt: res.awarded_belt || res.previous_belt,
+      joined_date: "",
+      status: "active",
+    });
   };
 
   const handleExcelImportConfirm = ({
@@ -421,11 +530,23 @@ export default function AdminGradingsPage() {
     );
   };
 
+  const handleBulkAddCandidatesConfirm = (resultsToSave: GradingResult[]) => {
+    if (resultsToSave.length === 0) return;
+    const updatedResults = saveGradingResultsBatch(resultsToSave, false);
+    setResults(updatedResults);
+    setBulkAddModalOpen(false);
+    setImportNotice(
+      `Added ${resultsToSave.length} candidate${
+        resultsToSave.length === 1 ? "" : "s"
+      } from Members list and synced to database.`
+    );
+  };
+
   // Summary counts for selected event
-  const passedCount = eventResults.filter(
-    (r) => r.result === "pass" || r.result === "merit"
+  const passedCount = eventResults.filter((r) => r.result === "pass").length;
+  const provisionalCount = eventResults.filter(
+    (r) => r.result === "provisional_pass"
   ).length;
-  const meritCount = eventResults.filter((r) => r.result === "merit").length;
   const pendingCount = eventResults.filter((r) => r.result === "pending").length;
 
   return (
@@ -635,6 +756,15 @@ export default function AdminGradingsPage() {
                       <button
                         onClick={() => {
                           setImportNotice("");
+                          setBulkAddModalOpen(true);
+                        }}
+                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-[#047a32] border border-emerald-200 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+                      >
+                        <FaUsers /> Bulk Add Members
+                      </button>
+                      <button
+                        onClick={() => {
+                          setImportNotice("");
                           setImportModalOpen(true);
                         }}
                         className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
@@ -681,12 +811,12 @@ export default function AdminGradingsPage() {
                       {passedCount}
                     </p>
                   </div>
-                  <div className="bg-purple-50 p-3 rounded-xl">
-                    <p className="text-[10px] font-bold uppercase text-purple-600">
-                      Merit Pass
+                  <div className="bg-blue-50 p-3 rounded-xl">
+                    <p className="text-[10px] font-bold uppercase text-blue-600">
+                      Provisional Pass
                     </p>
-                    <p className="text-xl font-black text-purple-700">
-                      {meritCount}
+                    <p className="text-xl font-black text-blue-700">
+                      {provisionalCount}
                     </p>
                   </div>
                   <div className="bg-amber-50 p-3 rounded-xl">
@@ -706,7 +836,7 @@ export default function AdminGradingsPage() {
                   <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs" />
                   <input
                     type="text"
-                    placeholder="Search candidate name, Reg No, or dojo..."
+                    placeholder="Search candidate name, Membership No, or dojo..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm outline-none focus:border-zinc-900"
@@ -718,11 +848,11 @@ export default function AdminGradingsPage() {
                   className="p-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-semibold outline-none focus:border-zinc-900"
                 >
                   <option value="all">All Results</option>
-                  <option value="pending">Pending</option>
                   <option value="pass">Pass</option>
-                  <option value="merit">Merit</option>
+                  <option value="provisional_pass">Provisional Pass</option>
                   <option value="fail">Fail</option>
                   <option value="absent">Absent</option>
+                  <option value="pending">Pending</option>
                 </select>
               </div>
 
@@ -741,24 +871,43 @@ export default function AdminGradingsPage() {
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-gray-50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
-                            <th className="p-3.5">Candidate</th>
-                            <th className="p-3.5">Belt Progression</th>
+                            <th className="p-3.5">Name</th>
+                            <th className="p-3.5 text-center">Kihon</th>
+                            <th className="p-3.5 text-center">Shitei Kata</th>
+                            <th className="p-3.5 text-center">Sentei Kata</th>
+                            <th className="p-3.5 text-center">Kumite</th>
                             <th className="p-3.5">Result</th>
                             {isChief && (
-                              <th className="p-3.5 text-center">Quick Grade / Edit</th>
+                              <th className="p-3.5 text-center">Actions</th>
                             )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100 text-sm">
                           {filteredResults.map((res) => (
-                            <tr key={res.id} className="hover:bg-gray-50/70">
+                            <tr
+                              key={res.id}
+                              onClick={() => handleOpenCandidateProfile(res)}
+                              className="hover:bg-gray-50/90 cursor-pointer transition-colors"
+                            >
                               <td className="p-3.5">
-                                <div className="font-bold text-zinc-900">
+                                <div className="font-bold text-zinc-900 hover:text-dojo-green hover:underline">
                                   {res.player_name}
                                 </div>
                                 <div className="text-[11px] text-gray-500 font-mono">
                                   {res.reg_no} •{" "}
                                   <span className="font-sans">{res.dojo_name}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                  <span className="text-[10px] text-gray-400">
+                                    {res.previous_belt} →
+                                  </span>
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${getBeltBadgeStyle(
+                                      res.applied_belt
+                                    )}`}
+                                  >
+                                    {res.applied_belt}
+                                  </span>
                                 </div>
                                 {res.certificate_no && (
                                   <div className="text-[10px] font-mono text-dojo-green font-bold mt-0.5">
@@ -767,41 +916,100 @@ export default function AdminGradingsPage() {
                                 )}
                               </td>
 
-                              <td className="p-3.5">
-                                <div className="flex flex-col gap-1">
-                                  <span className="text-[11px] text-gray-400">
-                                    From: {res.previous_belt}
+                              <td className="p-3.5 text-center font-mono text-xs font-bold text-zinc-800">
+                                {res.kihon ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <span>{res.kihon}</span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-black ${getGradeLetterBadgeStyle(
+                                        formatMarkToGradeLetter(res.kihon)
+                                      )}`}
+                                    >
+                                      {formatMarkToGradeLetter(res.kihon)}
+                                    </span>
                                   </span>
-                                  <span
-                                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full w-fit ${getBeltBadgeStyle(
-                                      res.applied_belt
-                                    )}`}
-                                  >
-                                    Target: {res.applied_belt}
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                              <td className="p-3.5 text-center">
+                                {res.shitei_kata ? (
+                                  <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-zinc-800">
+                                    <span>{res.shitei_kata}</span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-black ${getGradeLetterBadgeStyle(
+                                        formatMarkToGradeLetter(res.shitei_kata)
+                                      )}`}
+                                    >
+                                      {formatMarkToGradeLetter(res.shitei_kata)}
+                                    </span>
                                   </span>
-                                </div>
+                                ) : (
+                                  <span className="font-mono text-xs font-bold text-zinc-800 block">
+                                    —
+                                  </span>
+                                )}
+                                {res.shitei_kata_name && (
+                                  <span className="text-[10px] text-gray-500 font-medium block mt-0.5">
+                                    {res.shitei_kata_name}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-3.5 text-center">
+                                {res.sentei_kata ? (
+                                  <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-zinc-800">
+                                    <span>{res.sentei_kata}</span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-black ${getGradeLetterBadgeStyle(
+                                        formatMarkToGradeLetter(res.sentei_kata)
+                                      )}`}
+                                    >
+                                      {formatMarkToGradeLetter(res.sentei_kata)}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="font-mono text-xs font-bold text-zinc-800 block">
+                                    —
+                                  </span>
+                                )}
+                                {res.sentei_kata_name && (
+                                  <span className="text-[10px] text-gray-500 font-medium block mt-0.5">
+                                    {res.sentei_kata_name}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-3.5 text-center font-mono text-xs font-bold text-zinc-800">
+                                {res.kumite ? (
+                                  <span className="inline-flex items-center gap-1">
+                                    <span>{res.kumite}</span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-black ${getGradeLetterBadgeStyle(
+                                        formatMarkToGradeLetter(res.kumite)
+                                      )}`}
+                                    >
+                                      {formatMarkToGradeLetter(res.kumite)}
+                                    </span>
+                                  </span>
+                                ) : (
+                                  "—"
+                                )}
                               </td>
 
                               <td className="p-3.5">
                                 <span
-                                  className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
-                                    res.result === "merit"
-                                      ? "bg-purple-100 text-purple-700"
-                                      : res.result === "pass"
-                                      ? "bg-green-100 text-green-700"
-                                      : res.result === "fail"
-                                      ? "bg-red-100 text-red-700"
-                                      : res.result === "absent"
-                                      ? "bg-gray-200 text-gray-600"
-                                      : "bg-amber-100 text-amber-700"
-                                  }`}
+                                  className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full whitespace-nowrap ${getGradingResultBadgeStyle(
+                                    res.result
+                                  )}`}
                                 >
-                                  {res.result}
+                                  {formatGradingResultLabel(res.result)}
                                 </span>
                               </td>
 
                               {isChief && (
-                                <td className="p-3.5">
+                                <td
+                                  className="p-3.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
                                   <div className="flex items-center justify-center gap-1">
                                     <button
                                       onClick={() => quickMarkResult(res, "pass")}
@@ -811,9 +1019,11 @@ export default function AdminGradingsPage() {
                                       <FaCheck className="text-xs" />
                                     </button>
                                     <button
-                                      onClick={() => quickMarkResult(res, "merit")}
-                                      title="Mark Merit Pass (Auto-promote belt)"
-                                      className="p-2 bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white rounded-lg transition-colors cursor-pointer"
+                                      onClick={() =>
+                                        quickMarkResult(res, "provisional_pass")
+                                      }
+                                      title="Mark Provisional Pass"
+                                      className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-lg transition-colors cursor-pointer"
                                     >
                                       <FaStar className="text-xs" />
                                     </button>
@@ -826,7 +1036,7 @@ export default function AdminGradingsPage() {
                                     </button>
                                     <button
                                       onClick={() => openEditResult(res)}
-                                      title="Edit Remarks & Certificate"
+                                      title="Edit Scores, Result & Certificate"
                                       className="p-2 bg-gray-100 text-gray-700 hover:bg-zinc-900 hover:text-white rounded-lg transition-colors cursor-pointer"
                                     >
                                       <FaEdit className="text-xs" />
@@ -853,11 +1063,12 @@ export default function AdminGradingsPage() {
                     {filteredResults.map((res) => (
                       <div
                         key={res.id}
-                        className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3"
+                        onClick={() => handleOpenCandidateProfile(res)}
+                        className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3 cursor-pointer active:scale-[0.99] transition-transform"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="font-bold text-zinc-900 text-sm">
+                            <p className="font-bold text-zinc-900 text-sm hover:text-dojo-green">
                               {res.player_name}
                             </p>
                             <p className="text-[11px] text-gray-500 font-mono">
@@ -871,19 +1082,11 @@ export default function AdminGradingsPage() {
                             )}
                           </div>
                           <span
-                            className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0 ${
-                              res.result === "merit"
-                                ? "bg-purple-100 text-purple-700"
-                                : res.result === "pass"
-                                ? "bg-green-100 text-green-700"
-                                : res.result === "fail"
-                                ? "bg-red-100 text-red-700"
-                                : res.result === "absent"
-                                ? "bg-gray-200 text-gray-600"
-                                : "bg-amber-100 text-amber-700"
-                            }`}
+                            className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0 ${getGradingResultBadgeStyle(
+                              res.result
+                            )}`}
                           >
-                            {res.result}
+                            {formatGradingResultLabel(res.result)}
                           </span>
                         </div>
 
@@ -900,8 +1103,56 @@ export default function AdminGradingsPage() {
                           </span>
                         </div>
 
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-[#f8f9fb] border border-gray-100 rounded-xl p-2 text-center">
+                          <div className="bg-white rounded-lg p-1.5 border border-gray-100">
+                            <span className="block text-[9px] font-bold uppercase text-gray-400">
+                              Kihon
+                            </span>
+                            <span className="font-mono text-xs font-bold text-zinc-900">
+                              {res.kihon || "—"}
+                            </span>
+                          </div>
+                          <div className="bg-white rounded-lg p-1.5 border border-gray-100">
+                            <span className="block text-[9px] font-bold uppercase text-gray-400">
+                              Shitei Kata
+                            </span>
+                            <span className="font-mono text-xs font-bold text-zinc-900 block">
+                              {res.shitei_kata || "—"}
+                            </span>
+                            {res.shitei_kata_name && (
+                              <span className="text-[9px] text-gray-500 block truncate">
+                                {res.shitei_kata_name}
+                              </span>
+                            )}
+                          </div>
+                          <div className="bg-white rounded-lg p-1.5 border border-gray-100">
+                            <span className="block text-[9px] font-bold uppercase text-gray-400">
+                              Sentei Kata
+                            </span>
+                            <span className="font-mono text-xs font-bold text-zinc-900 block">
+                              {res.sentei_kata || "—"}
+                            </span>
+                            {res.sentei_kata_name && (
+                              <span className="text-[9px] text-gray-500 block truncate">
+                                {res.sentei_kata_name}
+                              </span>
+                            )}
+                          </div>
+                          <div className="bg-white rounded-lg p-1.5 border border-gray-100">
+                            <span className="block text-[9px] font-bold uppercase text-gray-400">
+                              Kumite
+                            </span>
+                            <span className="font-mono text-xs font-bold text-zinc-900">
+                              {res.kumite || "—"}
+                            </span>
+                          </div>
+                        </div>
+
                         {isChief && (
-                          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100">
+                          <div
+                            className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <button
                               onClick={() => quickMarkResult(res, "pass")}
                               className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-green-50 text-green-700 hover:bg-green-600 hover:text-white rounded-xl text-[11px] font-bold transition-colors cursor-pointer"
@@ -909,10 +1160,12 @@ export default function AdminGradingsPage() {
                               <FaCheck className="text-[10px]" /> Pass
                             </button>
                             <button
-                              onClick={() => quickMarkResult(res, "merit")}
-                              className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-purple-50 text-purple-700 hover:bg-purple-600 hover:text-white rounded-xl text-[11px] font-bold transition-colors cursor-pointer"
+                              onClick={() =>
+                                quickMarkResult(res, "provisional_pass")
+                              }
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2 bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white rounded-xl text-[11px] font-bold transition-colors cursor-pointer"
                             >
-                              <FaStar className="text-[10px]" /> Merit
+                              <FaStar className="text-[10px]" /> Prov. Pass
                             </button>
                             <button
                               onClick={() => quickMarkResult(res, "fail")}
@@ -1237,11 +1490,11 @@ export default function AdminGradingsPage() {
                     }
                     className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-bold outline-none focus:border-zinc-900"
                   >
-                    <option value="pending">Pending</option>
                     <option value="pass">Pass</option>
-                    <option value="merit">Merit Pass</option>
+                    <option value="provisional_pass">Provisional Pass</option>
                     <option value="fail">Fail</option>
                     <option value="absent">Absent</option>
+                    <option value="pending">Pending</option>
                   </select>
                 </div>
 
@@ -1272,19 +1525,180 @@ export default function AdminGradingsPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                  Certificate Number
+              {/* Grading Evaluation Scores & Shotokan Kata Selection */}
+              <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-3.5 space-y-3">
+                <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                  Grading Assessment (Kihon • Kata • Kumite)
+                </p>
+
+                {/* Kihon & Kumite */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                      Kihon Score / Result
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 85 / Pass"
+                      value={resultForm.kihon}
+                      onChange={(e) =>
+                        updateScoreField("kihon", e.target.value)
+                      }
+                      className="w-full p-2 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold outline-none focus:border-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                      Kumite Score / Result
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 86 / Pass"
+                      value={resultForm.kumite}
+                      onChange={(e) =>
+                        updateScoreField("kumite", e.target.value)
+                      }
+                      className="w-full p-2 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold outline-none focus:border-zinc-900"
+                    />
+                  </div>
+                </div>
+
+                {/* Shitei Kata: Kata Select + Score */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-gray-200/70">
+                  <div className="sm:col-span-7">
+                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                      Shitei Kata (Shotokan Kata)
+                    </label>
+                    <select
+                      value={resultForm.shitei_kata_name}
+                      onChange={(e) =>
+                        setResultForm({
+                          ...resultForm,
+                          shitei_kata_name: e.target.value,
+                        })
+                      }
+                      className="w-full p-2 bg-white border border-gray-200 rounded-lg text-xs font-semibold outline-none focus:border-zinc-900"
+                    >
+                      <option value="">— Select Shitei Kata —</option>
+                      {SHOTOKAN_KATAS.map((kata) => (
+                        <option key={kata} value={kata}>
+                          {kata}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-5">
+                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                      Shitei Result / Marks
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 88 / Pass"
+                      value={resultForm.shitei_kata}
+                      onChange={(e) =>
+                        updateScoreField("shitei_kata", e.target.value)
+                      }
+                      className="w-full p-2 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold outline-none focus:border-zinc-900"
+                    />
+                  </div>
+                </div>
+
+                {/* Sentei Kata: Kata Select + Score */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-gray-200/70">
+                  <div className="sm:col-span-7">
+                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                      Sentei Kata (Shotokan Kata)
+                    </label>
+                    <select
+                      value={resultForm.sentei_kata_name}
+                      onChange={(e) =>
+                        setResultForm({
+                          ...resultForm,
+                          sentei_kata_name: e.target.value,
+                        })
+                      }
+                      className="w-full p-2 bg-white border border-gray-200 rounded-lg text-xs font-semibold outline-none focus:border-zinc-900"
+                    >
+                      <option value="">— Select Sentei Kata / N/A —</option>
+                      {SHOTOKAN_KATAS.map((kata) => (
+                        <option key={kata} value={kata}>
+                          {kata}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-5">
+                    <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                      Sentei Result / Marks
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 84 / —"
+                      value={resultForm.sentei_kata}
+                      onChange={(e) =>
+                        updateScoreField("sentei_kata", e.target.value)
+                      }
+                      className="w-full p-2 bg-white border border-gray-200 rounded-lg font-mono text-xs font-bold outline-none focus:border-zinc-900"
+                    />
+                  </div>
+                </div>
+
+                {getWGradeComponents(resultForm).length > 0 && (
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-[11px] text-blue-900 font-semibold">
+                    <strong>W Grade Detected</strong> (
+                    {getWGradeComponents(resultForm).join(", ")}) — Result is
+                    automatically set to <strong>PROVISIONAL PASS</strong>{" "}
+                    (candidate must re-sit the grading next year).
+                  </div>
+                )}
+              </div>
+
+              <div
+                className={
+                  isBlackBelt(resultForm.applied_belt) ||
+                  isBlackBelt(resultForm.awarded_belt)
+                    ? "bg-zinc-950 text-white p-3.5 rounded-xl border border-zinc-800 space-y-1.5"
+                    : ""
+                }
+              >
+                <label
+                  className={`block text-[11px] font-bold uppercase mb-1 ${
+                    isBlackBelt(resultForm.applied_belt) ||
+                    isBlackBelt(resultForm.awarded_belt)
+                      ? "text-amber-400"
+                      : "text-gray-500"
+                  }`}
+                >
+                  {isBlackBelt(resultForm.applied_belt) ||
+                  isBlackBelt(resultForm.awarded_belt)
+                    ? "Black Belt Certificate Registration Number *"
+                    : "Certificate Number"}
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. SWK-2026-08-005"
+                  placeholder={
+                    isBlackBelt(resultForm.applied_belt) ||
+                    isBlackBelt(resultForm.awarded_belt)
+                      ? "e.g. JKS-DAN-0001"
+                      : "e.g. SWK-2026-08-005"
+                  }
                   value={resultForm.certificate_no}
                   onChange={(e) =>
                     setResultForm({ ...resultForm, certificate_no: e.target.value })
                   }
-                  className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl font-mono font-bold outline-none focus:border-zinc-900"
+                  className={`w-full p-2.5 rounded-xl font-mono font-bold outline-none ${
+                    isBlackBelt(resultForm.applied_belt) ||
+                    isBlackBelt(resultForm.awarded_belt)
+                      ? "bg-zinc-900 border border-zinc-700 text-amber-300 placeholder:text-zinc-500 focus:border-amber-400"
+                      : "bg-gray-50 border border-gray-200 focus:border-zinc-900"
+                  }`}
                 />
+                {(isBlackBelt(resultForm.applied_belt) ||
+                  isBlackBelt(resultForm.awarded_belt)) && (
+                  <p className="text-[10px] text-zinc-400">
+                    Automatically registered on the member&apos;s profile and publicly verifiable via the website&apos;s Certificate Verify page.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1302,7 +1716,8 @@ export default function AdminGradingsPage() {
                 />
               </div>
 
-              {(resultForm.result === "pass" || resultForm.result === "merit") && (
+              {(resultForm.result === "pass" ||
+                resultForm.result === "provisional_pass") && (
                 <label className="flex items-center gap-2.5 p-3 bg-green-50 border border-green-100 rounded-xl cursor-pointer">
                   <input
                     type="checkbox"
@@ -1336,6 +1751,38 @@ export default function AdminGradingsPage() {
           </div>
         </div>
       )}
+      {/* ========================================== */}
+      {/* CANDIDATE FULL PROFILE MODAL               */}
+      {/* ========================================== */}
+      {viewingCandidate && (
+        <PlayerProfileModal
+          player={viewingCandidate}
+          results={results}
+          events={events}
+          linkedInstructor={instructors.find(
+            (ins) =>
+              (ins.player_id && ins.player_id === viewingCandidate.id) ||
+              (ins.member_reg_no &&
+                ins.member_reg_no.toUpperCase() ===
+                  viewingCandidate.reg_no.toUpperCase())
+          )}
+          onClose={() => setViewingCandidate(null)}
+        />
+      )}
+
+      {/* ========================================== */}
+      {/* BULK ADD CANDIDATES FROM MEMBERS MODAL     */}
+      {/* ========================================== */}
+      {bulkAddModalOpen && selectedEvent && (
+        <BulkAddCandidatesModal
+          selectedEvent={selectedEvent}
+          players={players}
+          eventResults={eventResults}
+          onClose={() => setBulkAddModalOpen(false)}
+          onConfirm={handleBulkAddCandidatesConfirm}
+        />
+      )}
+
       {/* ========================================== */}
       {/* IMPORT CANDIDATES FROM EXCEL MODAL         */}
       {/* ========================================== */}

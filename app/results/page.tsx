@@ -12,15 +12,34 @@ import {
   getPlayers,
 } from "@/lib/adminStore";
 import {
+  GRADING_LETTER_SCALE,
   GradingEvent,
   GradingResult,
   Player,
+  formatGradingResultLabel,
+  formatMarkToGradeLetter,
   getBeltBadgeStyle,
-  getEventExaminers,
+  getGradeLetterBadgeStyle,
+  getGradingResultBadgeStyle,
+  getWGradeComponents,
+  resolveEffectiveGradingResult,
 } from "@/lib/types";
 
 function normalizePhone(val: string): string {
   return val.replace(/[^0-9]/g, "");
+}
+
+function normalizeDobInput(val: string): string {
+  const trimmed = val.trim();
+  const ymd = trimmed.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (ymd) {
+    return `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
+  }
+  const dmy = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  }
+  return trimmed.toLowerCase();
 }
 
 export default function PublicGradingResultsPage() {
@@ -28,6 +47,7 @@ export default function PublicGradingResultsPage() {
   const [allResults, setAllResults] = useState<GradingResult[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
 
+  const [selectedEventId, setSelectedEventId] = useState("");
   const [regNo, setRegNo] = useState("");
   const [verificationInput, setVerificationInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -39,7 +59,15 @@ export default function PublicGradingResultsPage() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setPublishedEvents(getGradingEvents().filter((e) => e.is_published));
+    const pub = getGradingEvents()
+      .filter((e) => e.is_published)
+      .sort((a, b) => b.grading_date.localeCompare(a.grading_date));
+    setPublishedEvents(pub);
+    if (pub.length > 0) {
+      setSelectedEventId((prev) =>
+        prev && pub.some((e) => e.id === prev) ? prev : pub[0].id
+      );
+    }
     setAllResults(getGradingResults());
     setPlayers(getPlayers());
     return () => {
@@ -61,13 +89,19 @@ export default function PublicGradingResultsPage() {
 
     const cleanReg = regNo.trim().toUpperCase();
     const cleanVerify = verificationInput.trim();
+    const selectedEvent = publishedEventMap.get(selectedEventId);
 
     timerRef.current = setTimeout(() => {
       setIsLoading(false);
       setSearched(true);
 
+      if (!selectedEvent) {
+        setErrorMsg("Please select an Examination.");
+        return;
+      }
+
       if (!cleanReg) {
-        setErrorMsg("Please enter your Registration Number.");
+        setErrorMsg("Please enter your Membership Number.");
         return;
       }
 
@@ -77,7 +111,7 @@ export default function PublicGradingResultsPage() {
 
       if (!player) {
         setErrorMsg(
-          "No student record found for this Registration Number. Please check and try again."
+          "No student record found for this Membership Number. Please check and try again."
         );
         return;
       }
@@ -96,7 +130,7 @@ export default function PublicGradingResultsPage() {
         const playerPhone = normalizePhone(player.phone || "");
         const matchesDob =
           Boolean(player.dob) &&
-          player.dob.trim().toLowerCase() === cleanVerify.toLowerCase();
+          normalizeDobInput(player.dob) === normalizeDobInput(cleanVerify);
         const matchesPhone =
           Boolean(playerPhone) &&
           Boolean(verifyPhone) &&
@@ -106,22 +140,29 @@ export default function PublicGradingResultsPage() {
 
         if (!matchesDob && !matchesPhone) {
           setErrorMsg(
-            "Registration Number and Date of Birth / Phone Number do not match our records."
+            "Membership Number and Date of Birth / Phone Number do not match our records."
           );
           return;
         }
       }
 
-      const studentResults = allResults.filter(
+      const examResults = allResults.filter(
         (r) =>
+          r.grading_event_id === selectedEvent.id &&
           (r.player_id === player.id ||
             r.reg_no.trim().toUpperCase() === cleanReg) &&
-          publishedEventMap.has(r.grading_event_id) &&
           r.result !== "pending"
       );
 
+      if (examResults.length === 0) {
+        setErrorMsg(
+          `No candidate with Membership Number ${player.reg_no} was found for "${selectedEvent.title}". Please verify the selected examination.`
+        );
+        return;
+      }
+
       setMatchedPlayer(player);
-      setMatchedResults(studentResults);
+      setMatchedResults(examResults);
     }, 950);
   };
 
@@ -166,13 +207,44 @@ export default function PublicGradingResultsPage() {
             className="max-w-sm mx-auto mt-9 print:hidden"
           >
             <div className="rounded-lg border border-gray-300 bg-white overflow-hidden divide-y divide-gray-200 focus-within:border-dojo-green transition-colors">
-              {/* Top Input: Registration No */}
+              {/* Row 1: Grading Examination Selector */}
+              <div className="px-3.5 pt-2.5 pb-2">
+                <label
+                  htmlFor="exam-select"
+                  className="block text-[11px] font-medium text-gray-500"
+                >
+                  Examination
+                </label>
+                <select
+                  id="exam-select"
+                  required
+                  disabled={isLoading || publishedEvents.length === 0}
+                  value={selectedEventId}
+                  onChange={(e) => {
+                    setSelectedEventId(e.target.value);
+                    if (errorMsg) setErrorMsg("");
+                  }}
+                  className="w-full pt-0.5 text-sm font-medium text-zinc-900 outline-none bg-transparent disabled:opacity-60 cursor-pointer"
+                >
+                  {publishedEvents.length === 0 ? (
+                    <option value="">No published examinations yet</option>
+                  ) : (
+                    publishedEvents.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.title} ({ev.grading_date})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              {/* Row 2: Membership Number */}
               <div className="px-3.5 pt-2.5 pb-2">
                 <label
                   htmlFor="reg-no-input"
                   className="block text-[11px] font-medium text-gray-500"
                 >
-                  Registration No
+                  Membership Number
                 </label>
                 <input
                   id="reg-no-input"
@@ -184,8 +256,8 @@ export default function PublicGradingResultsPage() {
                     setRegNo(e.target.value);
                     if (errorMsg) setErrorMsg("");
                   }}
-                  placeholder="e.g. SWK-2026-001"
-                  className="w-full pt-0.5 text-sm font-medium text-zinc-900 placeholder-gray-300 outline-none bg-transparent disabled:opacity-60"
+                  placeholder="e.g. JKS0001"
+                  className="w-full pt-0.5 text-sm font-medium text-zinc-900 placeholder-gray-300 outline-none bg-transparent disabled:opacity-60 uppercase"
                 />
               </div>
 
@@ -286,7 +358,7 @@ export default function PublicGradingResultsPage() {
                     </span>
                   </div>
                   <div>
-                    <span className="text-gray-400 block">Registration No</span>
+                    <span className="text-gray-400 block">Membership No</span>
                     <span className="font-mono text-sm font-semibold text-zinc-900">
                       {matchedPlayer.reg_no}
                     </span>
@@ -340,18 +412,17 @@ export default function PublicGradingResultsPage() {
                       <thead>
                         <tr className="bg-[#f8f9fb] text-[11px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-200">
                           <th className="p-3.5">Examination</th>
-                          <th className="p-3.5">Previous Belt</th>
                           <th className="p-3.5">Awarded Belt</th>
-                          <th className="p-3.5">Certificate No</th>
+                          <th className="p-3.5 text-center">Kihon</th>
+                          <th className="p-3.5 text-center">Shitei Kata</th>
+                          <th className="p-3.5 text-center">Sentei Kata</th>
+                          <th className="p-3.5 text-center">Kumite</th>
                           <th className="p-3.5 text-right">Result</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-200">
                         {matchedResults.map((res) => {
                           const ev = publishedEventMap.get(res.grading_event_id);
-                          const examiners = ev ? getEventExaminers(ev) : [];
-                          const isMerit = res.result === "merit";
-                          const isPass = res.result === "pass" || isMerit;
 
                           return (
                             <tr key={res.id} className="hover:bg-gray-50/70">
@@ -363,10 +434,9 @@ export default function PublicGradingResultsPage() {
                                   {ev?.grading_date}
                                   {ev?.venue ? ` • ${ev.venue}` : ""}
                                 </p>
-                                {examiners.length > 0 && (
-                                  <p className="text-[11px] text-gray-400 mt-0.5">
-                                    Examiner{examiners.length > 1 ? "s" : ""}:{" "}
-                                    {examiners.join(", ")}
+                                {res.certificate_no && (
+                                  <p className="text-[11px] font-mono text-zinc-500 mt-0.5">
+                                    Cert: {res.certificate_no}
                                   </p>
                                 )}
                                 {res.remarks && (
@@ -375,10 +445,10 @@ export default function PublicGradingResultsPage() {
                                   </p>
                                 )}
                               </td>
-                              <td className="p-3.5 text-gray-600">
-                                {res.previous_belt}
-                              </td>
                               <td className="p-3.5">
+                                <span className="block text-[10px] text-gray-400 mb-1">
+                                  From: {res.previous_belt}
+                                </span>
                                 <span
                                   className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-block ${getBeltBadgeStyle(
                                     res.awarded_belt
@@ -387,25 +457,86 @@ export default function PublicGradingResultsPage() {
                                   {res.awarded_belt}
                                 </span>
                               </td>
-                              <td className="p-3.5 font-mono text-xs font-semibold text-zinc-800">
-                                {res.certificate_no || "Pending"}
+                              <td className="p-3.5 text-center">
+                                {(() => {
+                                  const g = formatMarkToGradeLetter(res.kihon);
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-md font-mono text-xs font-black ${getGradeLetterBadgeStyle(
+                                        g
+                                      )}`}
+                                    >
+                                      {g}
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                              <td className="p-3.5 text-center">
+                                {(() => {
+                                  const g = formatMarkToGradeLetter(res.shitei_kata);
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-md font-mono text-xs font-black ${getGradeLetterBadgeStyle(
+                                        g
+                                      )}`}
+                                    >
+                                      {g}
+                                    </span>
+                                  );
+                                })()}
+                                {res.shitei_kata_name && (
+                                  <span className="text-[10px] text-gray-500 font-medium block mt-1">
+                                    {res.shitei_kata_name}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-3.5 text-center">
+                                {(() => {
+                                  const g = formatMarkToGradeLetter(res.sentei_kata);
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-md font-mono text-xs font-black ${getGradeLetterBadgeStyle(
+                                        g
+                                      )}`}
+                                    >
+                                      {g}
+                                    </span>
+                                  );
+                                })()}
+                                {res.sentei_kata_name && (
+                                  <span className="text-[10px] text-gray-500 font-medium block mt-1">
+                                    {res.sentei_kata_name}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-3.5 text-center">
+                                {(() => {
+                                  const g = formatMarkToGradeLetter(res.kumite);
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-md font-mono text-xs font-black ${getGradeLetterBadgeStyle(
+                                        g
+                                      )}`}
+                                    >
+                                      {g}
+                                    </span>
+                                  );
+                                })()}
                               </td>
                               <td className="p-3.5 text-right">
-                                <span
-                                  className={`inline-block text-[11px] font-bold uppercase px-2.5 py-1 rounded-full ${
-                                    isMerit
-                                      ? "bg-purple-100 text-purple-700"
-                                      : isPass
-                                      ? "bg-green-100 text-green-700"
-                                      : "bg-red-100 text-red-700"
-                                  }`}
-                                >
-                                  {isMerit
-                                    ? "Merit Pass"
-                                    : isPass
-                                    ? "Passed"
-                                    : res.result}
-                                </span>
+                                {(() => {
+                                  const effectiveStatus =
+                                    resolveEffectiveGradingResult(res);
+                                  return (
+                                    <span
+                                      className={`inline-block text-[11px] font-bold uppercase px-2.5 py-1 rounded-full whitespace-nowrap ${getGradingResultBadgeStyle(
+                                        effectiveStatus
+                                      )}`}
+                                    >
+                                      {formatGradingResultLabel(effectiveStatus)}
+                                    </span>
+                                  );
+                                })()}
                               </td>
                             </tr>
                           );
@@ -418,9 +549,6 @@ export default function PublicGradingResultsPage() {
                   <div className="sm:hidden space-y-3">
                     {matchedResults.map((res) => {
                       const ev = publishedEventMap.get(res.grading_event_id);
-                      const examiners = ev ? getEventExaminers(ev) : [];
-                      const isMerit = res.result === "merit";
-                      const isPass = res.result === "pass" || isMerit;
 
                       return (
                         <div
@@ -437,21 +565,19 @@ export default function PublicGradingResultsPage() {
                                 {ev?.venue ? ` • ${ev.venue}` : ""}
                               </p>
                             </div>
-                            <span
-                              className={`inline-block text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shrink-0 ${
-                                isMerit
-                                  ? "bg-purple-100 text-purple-700"
-                                  : isPass
-                                  ? "bg-green-100 text-green-700"
-                                  : "bg-red-100 text-red-700"
-                              }`}
-                            >
-                              {isMerit
-                                ? "Merit Pass"
-                                : isPass
-                                ? "Passed"
-                                : res.result}
-                            </span>
+                            {(() => {
+                              const effectiveStatus =
+                                resolveEffectiveGradingResult(res);
+                              return (
+                                <span
+                                  className={`inline-block text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shrink-0 ${getGradingResultBadgeStyle(
+                                    effectiveStatus
+                                  )}`}
+                                >
+                                  {formatGradingResultLabel(effectiveStatus)}
+                                </span>
+                              );
+                            })()}
                           </div>
 
                           <div className="grid grid-cols-2 gap-2.5 bg-[#f8f9fb] rounded-lg p-3 text-xs">
@@ -475,6 +601,66 @@ export default function PublicGradingResultsPage() {
                                 {res.awarded_belt}
                               </span>
                             </div>
+                            <div className="col-span-2 pt-2 border-t border-gray-200/70 grid grid-cols-2 gap-1.5 text-center">
+                              <div className="bg-white rounded-md py-1.5 px-1.5 border border-gray-100">
+                                <span className="text-[9px] text-gray-400 uppercase block">
+                                  Kihon
+                                </span>
+                                <span
+                                  className={`inline-block mt-0.5 px-2 py-0.5 rounded font-mono text-xs font-black ${getGradeLetterBadgeStyle(
+                                    formatMarkToGradeLetter(res.kihon)
+                                  )}`}
+                                >
+                                  {formatMarkToGradeLetter(res.kihon)}
+                                </span>
+                              </div>
+                              <div className="bg-white rounded-md py-1.5 px-1.5 border border-gray-100">
+                                <span className="text-[9px] text-gray-400 uppercase block">
+                                  Kumite
+                                </span>
+                                <span
+                                  className={`inline-block mt-0.5 px-2 py-0.5 rounded font-mono text-xs font-black ${getGradeLetterBadgeStyle(
+                                    formatMarkToGradeLetter(res.kumite)
+                                  )}`}
+                                >
+                                  {formatMarkToGradeLetter(res.kumite)}
+                                </span>
+                              </div>
+                              <div className="bg-white rounded-md py-1.5 px-1.5 border border-gray-100">
+                                <span className="text-[9px] text-gray-400 uppercase block">
+                                  Shitei Kata
+                                </span>
+                                <span
+                                  className={`inline-block mt-0.5 px-2 py-0.5 rounded font-mono text-xs font-black ${getGradeLetterBadgeStyle(
+                                    formatMarkToGradeLetter(res.shitei_kata)
+                                  )}`}
+                                >
+                                  {formatMarkToGradeLetter(res.shitei_kata)}
+                                </span>
+                                {res.shitei_kata_name && (
+                                  <span className="text-[10px] text-gray-500 block truncate mt-0.5">
+                                    {res.shitei_kata_name}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="bg-white rounded-md py-1.5 px-1.5 border border-gray-100">
+                                <span className="text-[9px] text-gray-400 uppercase block">
+                                  Sentei Kata
+                                </span>
+                                <span
+                                  className={`inline-block mt-0.5 px-2 py-0.5 rounded font-mono text-xs font-black ${getGradeLetterBadgeStyle(
+                                    formatMarkToGradeLetter(res.sentei_kata)
+                                  )}`}
+                                >
+                                  {formatMarkToGradeLetter(res.sentei_kata)}
+                                </span>
+                                {res.sentei_kata_name && (
+                                  <span className="text-[10px] text-gray-500 block truncate mt-0.5">
+                                    {res.sentei_kata_name}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
                             <div className="col-span-2 pt-2 border-t border-gray-200/70 flex items-center justify-between gap-2">
                               <span className="text-[10px] text-gray-400">
                                 Certificate No
@@ -485,14 +671,6 @@ export default function PublicGradingResultsPage() {
                             </div>
                           </div>
 
-                          {examiners.length > 0 && (
-                            <p className="text-[11px] text-gray-500">
-                              <span className="text-gray-400">
-                                Examiner{examiners.length > 1 ? "s" : ""}:{" "}
-                              </span>
-                              {examiners.join(", ")}
-                            </p>
-                          )}
                           {res.remarks && (
                             <p className="text-[11px] text-zinc-600 bg-gray-50 px-3 py-2 rounded-lg">
                               Remarks: {res.remarks}
@@ -502,6 +680,77 @@ export default function PublicGradingResultsPage() {
                       );
                     })}
                   </div>
+
+                  {/* Grading Scale Legend */}
+                  <div className="bg-[#f8f9fb] border border-gray-200 rounded-xl p-3.5 sm:p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-2">
+                      Grading Key (Grade Ranges)
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {GRADING_LETTER_SCALE.map((item) => (
+                        <div
+                          key={item.letter}
+                          className="flex items-center justify-between bg-white border border-gray-200/80 rounded-lg px-3 py-1.5 text-xs"
+                        >
+                          <span
+                            className={`inline-flex items-center justify-center w-6 h-6 rounded-md font-mono font-black text-xs ${getGradeLetterBadgeStyle(
+                              item.letter
+                            )}`}
+                          >
+                            {item.letter}
+                          </span>
+                          <span className="font-mono font-semibold text-zinc-700">
+                            {item.range}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Official Bilingual Notice for Provisional Pass */}
+                  {matchedResults.some(
+                    (r) =>
+                      resolveEffectiveGradingResult(r) === "provisional_pass"
+                  ) && (() => {
+                    const wSections = Array.from(
+                      new Set(
+                        matchedResults.flatMap((r) => getWGradeComponents(r))
+                      )
+                    );
+                    return (
+                      <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 sm:p-5 space-y-3 text-left">
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold uppercase tracking-wider text-blue-800">
+                              PROVISIONAL PASS
+                            </p>
+                            {wSections.length > 0 && (
+                              <span className="text-[10px] font-bold bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-full">
+                                W Grade: {wSections.join(", ")}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed">
+                            Awarded subject to successful completion of the remaining examination requirements within the prescribed period.{" "}
+                            <strong className="text-blue-950">
+                              Candidates who received a &apos;W&apos; grade in one or more sections must re-sit the grading examination next year.
+                            </strong>
+                          </p>
+                        </div>
+                        <div className="pt-2.5 border-t border-blue-200/70">
+                          <p className="text-xs font-bold text-blue-800">
+                            තාවකාලික සමත්භාවය (කොන්දේසි සහිත)
+                          </p>
+                          <p className="text-xs sm:text-sm text-zinc-700 mt-1 leading-relaxed">
+                            නියමිත කාලසීමාව තුළ ඉතිරි පරීක්ෂණ අවශ්‍යතා සාර්ථකව සම්පූර්ණ කිරීමේ කොන්දේසිය මත ප්‍රදානය කරනු ලැබේ.{" "}
+                            <strong className="text-blue-950">
+                              එක් කොටසකට හෝ &apos;W&apos; ප්‍රතිඵලයක් ලැබී ඇති අපේක්ෂකයින් ලබන වසරේදී නැවත ශ්‍රේණිගත කිරීමේ පරීක්ෂණයට (Grading) පෙනී සිටිය යුතුය.
+                            </strong>
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </>
               )}
             </div>

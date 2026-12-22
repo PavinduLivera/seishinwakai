@@ -203,7 +203,7 @@ export default function AboutPage() {
               <h4 className="font-black text-xs uppercase mb-2 tracking-tighter">SLKF National Body</h4>
               <p className="text-[10px] text-gray-500 font-bold leading-relaxed px-4">
                 Sri Lanka Karate-do Federation <br/> 
-                <span className="text-dojo-green uppercase">Reg No: SLKF/AFF/J/244</span> <br/>
+                <span className="text-dojo-green uppercase">Reg No: SLKF/AFF/244</span> <br/>
                 (Under Ministry of Sports)
               </p>
             </div>

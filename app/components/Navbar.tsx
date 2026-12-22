@@ -75,7 +75,7 @@ export default function Navbar() {
               className="inline-flex items-center gap-1 text-emerald-300 hover:text-white transition-colors"
             >
               <FaUserGraduate className="text-[11px] text-dojo-green" />
-              <span>Student Portal</span>
+              <span>Member Portal</span>
             </Link>
           </div>
 
@@ -118,7 +118,7 @@ export default function Navbar() {
               }`}
             >
               <FaUserGraduate className="text-dojo-green text-xs" />
-              <span>Student Portal</span>
+              <span>Member Portal</span>
             </Link>
 
             <span className="text-zinc-700">|</span>
@@ -286,7 +286,7 @@ export default function Navbar() {
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-600 hover:text-dojo-black"
                 >
                   <FaUserGraduate className="text-dojo-green" />
-                  <span>Student Portal</span>
+                  <span>Member Portal</span>
                 </Link>
 
                 <a

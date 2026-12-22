@@ -44,7 +44,11 @@ import {
   GradingEvent,
   GradingResult,
   StoreOrder,
+  formatGradingResultLabel,
   getBeltBadgeStyle,
+  getGradingResultBadgeStyle,
+  isAssociationMember,
+  isMemberPlayer,
 } from "@/lib/types";
 import {
   ResolvedStoreBuyer,
@@ -121,37 +125,50 @@ export default function AdminOverviewPage() {
     const allOrders = getOrders();
 
     setDojos(
-      chief || !branch ? allDojos : allDojos.filter((d) => d.name === branch)
+      chief ? allDojos : branch ? allDojos.filter((d) => d.name === branch) : []
     );
     setInstructors(getInstructors());
     setPlayers(
-      chief || !branch
+      chief
         ? allPlayers
-        : allPlayers.filter((p) => p.dojo_name === branch)
+        : branch
+        ? allPlayers.filter((p) => p.dojo_name === branch)
+        : []
     );
     setApprovals(
-      chief || !branch
+      chief
         ? allApprovals
-        : allApprovals.filter((a) => a.dojo_name === branch)
+        : branch
+        ? allApprovals.filter((a) => a.dojo_name === branch)
+        : []
     );
     setGradings(getGradingEvents());
     setResults(
-      chief || !branch
+      chief
         ? allResults
-        : allResults.filter((r) => r.dojo_name === branch)
+        : branch
+        ? allResults.filter((r) => r.dojo_name === branch)
+        : []
     );
     setOrders(
-      chief || !branch
+      chief
         ? allOrders
         : allOrders.filter(
             (o) =>
-              o.dojo_branch === branch ||
+              (branch && o.dojo_branch === branch) ||
               (user?.instructor_id && o.instructor_id === user.instructor_id)
           )
     );
   }, []);
 
-  const activePlayers = players.filter((p) => p.status === "active").length;
+  const associationMembers = players.filter((p) => isAssociationMember(p));
+  const activePlayers = associationMembers.filter((p) => p.status === "active").length;
+  const activePlayerRoleCount = players.filter(
+    (p) => p.status === "active" && isMemberPlayer(p)
+  ).length;
+  const activeInstructorsCount = instructors.filter(
+    (i) => i.status === "active"
+  ).length;
   const pendingApprovals = approvals.filter((a) => a.status === "pending").length;
   const pendingOrders = orders.filter((o) => o.status === "pending").length;
 
@@ -339,10 +356,10 @@ export default function AdminOverviewPage() {
 
           {isChief ? (
             <Link
-              href="/admin/players"
+              href="/admin/members"
               className="inline-flex items-center gap-1.5 bg-[#101311] hover:bg-black text-white px-4 py-2.5 rounded-full text-xs font-semibold transition-all shadow-sm"
             >
-              <FaPlus className="text-[10px] text-dojo-green" /> Add Player
+              <FaPlus className="text-[10px] text-dojo-green" /> Add Member
             </Link>
           ) : (
             <Link
@@ -380,7 +397,7 @@ export default function AdminOverviewPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 {/* Inner Stat 1: Active Members */}
                 <Link
-                  href="/admin/players"
+                  href="/admin/members"
                   className="bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-2xl p-4 transition-all group"
                 >
                   <div className="flex items-center gap-2 text-xs text-zinc-300 font-medium">
@@ -394,9 +411,12 @@ export default function AdminOverviewPage() {
                       {activePlayers}
                     </span>
                     <span className="text-xs text-emerald-400 font-medium">
-                      / {players.length} total
+                      / {associationMembers.length} total
                     </span>
                   </div>
+                  <p className="text-[10px] text-zinc-400 mt-1.5">
+                    {activePlayerRoleCount} Players • {activeInstructorsCount} Instructors
+                  </p>
                 </Link>
 
                 {/* Inner Stat 2: Approval Requests */}
@@ -802,7 +822,7 @@ export default function AdminOverviewPage() {
                   setQuickQuery(e.target.value);
                   if (scannedBuyer) setScannedBuyer(null);
                 }}
-                placeholder="Lookup Reg No or scan QR..."
+                placeholder="Lookup Membership No or scan QR..."
                 className="flex-1 bg-transparent text-xs text-white placeholder-zinc-500 outline-none min-w-0"
               />
               <button
@@ -869,7 +889,7 @@ export default function AdminOverviewPage() {
                 <th className="py-3 px-4">Current Rank</th>
                 <th className="py-3 px-4">Belt Journey</th>
                 <th className="py-3 px-4">Latest Exam</th>
-                <th className="py-3 pl-4 text-right">Reg No</th>
+                <th className="py-3 pl-4 text-right">Membership No</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100/80 text-sm">
@@ -953,17 +973,11 @@ export default function AdminOverviewPage() {
                     <td className="py-3.5 px-4">
                       {latestExam ? (
                         <span
-                          className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full ${
-                            latestExam.result === "merit"
-                              ? "bg-purple-100 text-purple-700"
-                              : latestExam.result === "pass"
-                              ? "bg-[#e3f7ea] text-[#047a32]"
-                              : latestExam.result === "fail"
-                              ? "bg-red-100 text-dojo-red"
-                              : "bg-amber-100 text-amber-700"
-                          }`}
+                          className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full whitespace-nowrap ${getGradingResultBadgeStyle(
+                            latestExam.result
+                          )}`}
                         >
-                          {latestExam.result}
+                          {formatGradingResultLabel(latestExam.result)}
                         </span>
                       ) : (
                         <span className="text-xs text-zinc-400">—</span>
@@ -1021,17 +1035,11 @@ export default function AdminOverviewPage() {
                   </div>
                   {latestExam && (
                     <span
-                      className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full shrink-0 ${
-                        latestExam.result === "merit"
-                          ? "bg-purple-100 text-purple-700"
-                          : latestExam.result === "pass"
-                          ? "bg-[#e3f7ea] text-[#047a32]"
-                          : latestExam.result === "fail"
-                          ? "bg-red-100 text-dojo-red"
-                          : "bg-amber-100 text-amber-700"
-                      }`}
+                      className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full shrink-0 ${getGradingResultBadgeStyle(
+                        latestExam.result
+                      )}`}
                     >
-                      {latestExam.result}
+                      {formatGradingResultLabel(latestExam.result)}
                     </span>
                   )}
                 </div>

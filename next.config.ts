@@ -1,10 +1,19 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  allowedDevOrigins: ['192.168.1.32','10.215.218.218','192.168.1.37'], 
+  allowedDevOrigins: [
+    "192.168.1.14",
+    "192.168.1.32",
+    "10.215.218.218",
+    "192.168.1.37",
+  ],
   images: {
-    domains: ['images.unsplash.com', 'cdn-icons-png.flaticon.com'],
+    remotePatterns: [
+      { protocol: "https", hostname: "images.unsplash.com" },
+      { protocol: "https", hostname: "cdn-icons-png.flaticon.com" },
+      { protocol: "https", hostname: "**.r2.dev" },
+      { protocol: "https", hostname: "**.r2.cloudflarestorage.com" },
+    ],
   },
 };
 

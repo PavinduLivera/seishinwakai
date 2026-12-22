@@ -8,7 +8,7 @@ import {
   FaClock,
 } from "react-icons/fa";
 import PageHeader from "../components/PageHeader";
-import { INITIAL_CALENDAR_EVENTS, getCalendarEvents } from "@/lib/adminStore";
+import { getCalendarEvents } from "@/lib/adminStore";
 import { CalendarEvent, CalendarEventCategory } from "@/lib/types";
 
 const MONTH_NAMES = [
@@ -63,9 +63,7 @@ const CATEGORY_STYLES: Record<
 };
 
 export default function PublicYearCalendarPage() {
-  const [events, setEvents] = useState<CalendarEvent[]>(
-    INITIAL_CALENDAR_EVENTS.filter((e) => e.is_public)
-  );
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [selectedYear, setSelectedYear] = useState<string>("2027");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
 
